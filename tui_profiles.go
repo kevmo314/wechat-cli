@@ -15,7 +15,6 @@ type profileOption struct{ Name, Label, Detail string }
 
 var chatProfiles = []profileOption{
 	{native.AndroidTabletProfile, "Tablet", "Tested alongside other clients. Recommended."},
-	{localProfileName, "Local Desktop · read-only", "Reads your local WeChat db_storage snapshot without stopping or displacing WeChat."},
 	{native.DesktopProfile, "Desktop", "Uses the desktop session; another computer may be logged out."},
 	{native.PhoneProfile, "Phone · experimental", "May replace your primary phone session. Not yet authenticated in testing."},
 }
@@ -24,8 +23,6 @@ func profileLabel(profile string) string {
 	switch profile {
 	case native.AndroidTabletProfile, "tablet":
 		return "Tablet"
-	case localProfileName:
-		return "Local Desktop"
 	case native.PhoneProfile:
 		return "Phone"
 	default:
@@ -57,7 +54,7 @@ func profilePickerView(index, w, h int) string {
 		lines = append(lines, style.Render(label), ansi.Wrap("  "+p.Detail, width-6, ""), "")
 	}
 	lines = append(lines, chatDim.Render("↑↓ choose   Enter open   Esc cancel"))
-	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, chatPanel(strings.Join(lines, "\n"), width, min(max(20, h-2), 25), true))
+	return lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, chatPanel(strings.Join(lines, "\n"), width, min(max(18, h-2), 22), true))
 }
 
 type startupProfilePicker struct {
@@ -79,11 +76,8 @@ func (m startupProfilePicker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.index = (m.index + len(chatProfiles) - 1) % len(chatProfiles)
 		case "down":
 			m.index = (m.index + 1) % len(chatProfiles)
-		case "1", "2", "3", "4":
-			idx := int(msg.Runes[0] - '1')
-			if idx < len(chatProfiles) {
-				m.index = idx
-			}
+		case "1", "2", "3":
+			m.index = int(msg.Runes[0] - '1')
 		case "enter":
 			m.selected = chatProfiles[m.index].Name
 			return m, tea.Quit

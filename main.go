@@ -21,17 +21,12 @@ import (
 
 const usage = `wechat — standalone Go WeChat CLI
 
-Usage: wechat [--config-dir DIR] [--backend native|local|ilink] [--profile phone|tablet|desktop|local] [COMMAND] [OPTIONS]
+Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|tablet|desktop] [COMMAND] [OPTIONS]
 
   (no command)                           Open the interactive WeChat client
   tui      [--offline]                   Open the TUI / browse local history
 
   login    [--qr FILE.png] [--timeout 8m]   Pair using a WeChat QR code
-  link-local [--detect] [--data-dir DIR] [--key-file FILE | --keys-file FILE] [--import]
-                                         Link to a local WeChat desktop db_storage (read-only)
-  import-local [--data-dir DIR] [--key-file FILE | --keys-file FILE]
-                                         Import local WeChat contacts and history into native archive
-  unlink-local                           Remove saved local WeChat link configuration
   translate [--id ID | --text TEXT] [--lang en]  Translate using WeChat
   mark-read --to ID                       Sync conversation read state to other devices
   attachment --id ID [--output FILE] [--preview]  Download / preview an attachment
@@ -39,17 +34,15 @@ Usage: wechat [--config-dir DIR] [--backend native|local|ilink] [--profile phone
   read     [--follow] [--json]             Synchronize available messages
   send     --to USER [--text TEXT | --stdin]
   contacts                               List users seen by read
-  history  [--limit N]                    Browse the native or linked local archive
+  history  [--limit N]                    Browse the native local archive
   status                                 Show local account details
   logout                                 Remove local credentials and cursor
   version                                Print CLI version
 
 Global options must precede the command. Use COMMAND --help for options.
 The default native backend uses desktop QR login and native sync (experimental).
-Use --backend local (or --profile local) to read a linked local WeChat desktop profile
-without stopping or displacing the running WeChat desktop app.
 Use --backend ilink for the original ClawBot API and existing bot credentials.
-Native history contains messages synchronized by this client unless imported via import-local.
+Native history contains messages synchronized by this client, not all past chats.
 `
 
 func main() {
@@ -80,8 +73,8 @@ func run(ctx context.Context, args []string) error {
 	}
 	root := flags("wechat")
 	dir := root.String("config-dir", filepath.Join(config, "wechat-cli"), "directory for private account state")
-	backend := root.String("backend", "native", "native protocol, local desktop link, or ilink bot API")
-	profile := root.String("profile", "", "phone, tablet, desktop, or local; each uses separate saved credentials")
+	backend := root.String("backend", "native", "native desktop protocol or ilink bot API")
+	profile := root.String("profile", "", "phone, tablet, or desktop; each uses separate saved credentials")
 	root.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	if err := root.Parse(args); err != nil {
 		return err
@@ -106,18 +99,9 @@ func run(ctx context.Context, args []string) error {
 			explicitDir = true
 		}
 	})
-	if *backend == "local" {
-		if *profile != "" && *profile != localProfileName {
-			return errors.New("--profile cannot be combined with --backend local")
-		}
-		if command == "tui" {
-			return runTUILoop(ctx, store, config, explicitDir, args, localProfileName)
-		}
-		return localCommand(ctx, store, command, args)
-	}
 	if *backend == "native" {
 		requested := *profile
-		if requested != "" && requested != localProfileName {
+		if requested != "" {
 			canonical, err := native.NormalizeProfile(requested)
 			if err != nil {
 				return err
@@ -125,12 +109,30 @@ func run(ctx context.Context, args []string) error {
 			requested = canonical
 		}
 		if command == "tui" {
-			return runTUILoop(ctx, store, config, explicitDir, args, requested)
+			for {
+				chosen := store
+				if requested != "" {
+					chosen, err = profileStore(store, config, requested, explicitDir)
+					if err != nil {
+						return err
+					}
+				} else {
+					chosen = preferredProfileStore(store, config, explicitDir)
+				}
+				if requested != "" {
+					if err = rememberProfile(store, requested); err != nil {
+						return err
+					}
+				}
+				err = nativeTUI(ctx, chosen, args, requested)
+				var change *profileSwitchRequest
+				if errors.As(err, &change) {
+					requested = change.Profile
+					continue
+				}
+				return err
+			}
 		}
-		if requested == localProfileName {
-			return localCommand(ctx, store, command, args)
-		}
-		baseStore := store
 		if requested == "" {
 			store = preferredProfileStore(store, config, explicitDir)
 		}
@@ -152,21 +154,13 @@ func run(ctx context.Context, args []string) error {
 				}
 			}
 		}
-		switch command {
-		case "link-local":
-			return linkLocalCommand(ctx, baseStore, store, args)
-		case "import-local":
-			return importLocalCommand(ctx, baseStore, store, args)
-		case "unlink-local":
-			return localCommand(ctx, baseStore, "unlink-local", args)
-		}
 		return nativeCommand(ctx, store, command, args)
 	}
 	if *profile != "" {
-		return errors.New("--profile requires the native or local backend")
+		return errors.New("--profile requires the native backend")
 	}
 	if *backend != "ilink" {
-		return errors.New("backend must be native, local, or ilink")
+		return errors.New("backend must be native or ilink")
 	}
 	switch command {
 	case "login":
@@ -215,45 +209,6 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(user)
 	}
 	return nil
-}
-func runTUILoop(ctx context.Context, baseStore Store, config string, explicitDir bool, args []string, requested string) error {
-	if requested == "" && savedPreferredProfile(baseStore) == localProfileName {
-		requested = localProfileName
-	}
-	for {
-		if requested == localProfileName {
-			if err := rememberProfile(baseStore, localProfileName); err != nil {
-				return err
-			}
-			err := localTUI(ctx, baseStore, args)
-			var change *profileSwitchRequest
-			if errors.As(err, &change) {
-				requested = change.Profile
-				continue
-			}
-			return err
-		}
-		chosen := baseStore
-		var err error
-		if requested != "" {
-			chosen, err = profileStore(baseStore, config, requested, explicitDir)
-			if err != nil {
-				return err
-			}
-			if err = rememberProfile(baseStore, requested); err != nil {
-				return err
-			}
-		} else {
-			chosen = preferredProfileStore(baseStore, config, explicitDir)
-		}
-		err = nativeTUI(ctx, chosen, args, requested)
-		var change *profileSwitchRequest
-		if errors.As(err, &change) {
-			requested = change.Profile
-			continue
-		}
-		return err
-	}
 }
 func account(store Store) (State, *Client, error) {
 	s, err := store.load()

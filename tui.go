@@ -52,7 +52,7 @@ type chatModel struct {
 	ctx                               context.Context
 	backend                           chatBackend
 	owner, profile                    string
-	offline, readOnly                 bool
+	offline                           bool
 	width, height                     int
 	focus                             int
 	search                            textinput.Model
@@ -111,9 +111,7 @@ type chatModel struct {
 }
 
 func newChatModel(ctx context.Context, backend chatBackend, owner, profile string, data chatSnapshot, offline bool) chatModel {
-	if profile != localProfileName {
-		profile, _ = native.NormalizeProfile(profile)
-	}
+	profile, _ = native.NormalizeProfile(profile)
 	search := textinput.New()
 	search.Prompt = "/ "
 	search.Placeholder = "Search chats"
@@ -431,10 +429,6 @@ func (m *chatModel) submit() tea.Cmd {
 	}
 	if m.offline {
 		m.notice = "Offline mode · sending is disabled"
-		return nil
-	}
-	if m.readOnly {
-		m.notice = "Local Desktop link is read-only · Ctrl+P to switch to Tablet to send"
 		return nil
 	}
 	peer, text := m.selected, m.composer.Value()
@@ -875,15 +869,8 @@ func (m chatModel) View() string {
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, chatPanel(ansi.Wrap(help, m.width-10, ""), min(m.width-4, 78), min(m.height-2, 25), true))
 	}
 	state := "Connecting"
-	if m.readOnly {
-		state = "Local snapshot"
-	}
 	if !m.lastSync.IsZero() {
-		if m.readOnly {
-			state = "Local live · " + m.lastSync.Format("15:04:05")
-		} else {
-			state = "Connected · " + m.lastSync.Format("15:04:05")
-		}
+		state = "Connected · " + m.lastSync.Format("15:04:05")
 	}
 	if m.syncing {
 		state = "Syncing…"
@@ -965,9 +952,6 @@ func (m chatModel) View() string {
 	}
 	if m.offline {
 		label = "OFFLINE  ·  Drafts only"
-	}
-	if m.readOnly {
-		label = "LOCAL DESKTOP  ·  Read-only (Ctrl+P → Tablet to send)"
 	}
 	thread := header + "\n" + m.viewport.View() + "\n" + chatDim.Render(strings.Repeat("─", inner)) + "\n" + chatDim.Render(ansi.Truncate(label, inner, "…")) + "\n" + m.composer.View()
 	body := lipgloss.JoinHorizontal(lipgloss.Top, chatPanel(sidebar, leftW, bodyH, m.focus == focusSearch), chatPanel(thread, rightW, bodyH, m.focus == focusCompose))
