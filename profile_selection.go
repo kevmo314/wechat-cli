@@ -114,6 +114,13 @@ func preferredProfileStore(base Store, configRoot string, custom ...bool) Store 
 	}
 	return base
 }
+func savedPreferredProfile(base Store) string {
+	var preference profilePreference
+	if err := (nativeStore{base.Dir}).load("preferences.json", &preference); err == nil {
+		return preference.Profile
+	}
+	return ""
+}
 func rememberProfile(base Store, profile string) error {
 	if err := base.init(); err != nil {
 		return err

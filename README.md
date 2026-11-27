@@ -78,7 +78,36 @@ The Contacts page searches known contacts and chats by name, remark, alias, or I
 
 Use `--help` on a command for options. `wait` returns the next new incoming message and works alongside the TUI by observing its sync journal. With no reader running, it performs sync itself. A timeout exits unsuccessfully. `read` drains available sync pages; `--follow` continues polling. `read --json` and `history` emit one message per JSON line.
 
-**History scope:** initial desktop and tablet sync returned existing messages, but this does not establish access to all conversations or all historical messages. `history` reads only this CLI's archive. Phone migration/backup and official desktop database import are not implemented.
+**History scope:** initial desktop and tablet sync returned existing messages, but this does not establish access to all conversations or all historical messages. `history` reads this CLI's archive (plus any conversations imported from a local WeChat desktop profile via `link-local --import` / `import-local`). Phone migration/backup is not implemented.
+
+## Linking to a local WeChat desktop installation
+
+If you already run the official WeChat 4.x desktop app on the same machine, `--profile local` auto-discovers its local `db_storage` (`~/.xwechat` -> `xwechat_files/db_storage`) in read-only snapshot mode without stopping, locking, or displacing the running desktop session — no separate `link-local` command is required:
+
+```sh
+# Inspect auto-detected local WeChat status immediately
+./bin/wechat --profile local status
+
+# Browse, stream, or open the TUI directly (pass WECHAT_LOCAL_KEY or WECHAT_LOCAL_KEYS_FILE if db_storage is encrypted)
+WECHAT_LOCAL_KEY=... ./bin/wechat --profile local
+WECHAT_LOCAL_KEYS_FILE=profile.keys.json ./bin/wechat --profile local history --limit 50
+./bin/wechat --profile local contacts
+./bin/wechat --profile local read --follow
+./bin/wechat --profile local wait --timeout 60s --json
+
+# Optionally save the DB key or a custom --data-dir once so you don't need env vars on every run:
+./bin/wechat --profile local login --key-file ~/.config/wechat-cli/db.key
+# Or with per-DB raw keys (profile.keys.json or flat relpath/salt map):
+./bin/wechat --profile local login --keys-file profile.keys.json
+
+# Import desktop contacts and history into your coexisting Tablet profile for live sends + full history
+./bin/wechat --profile tablet import-local
+
+# Remove saved local key/link config (never touches ~/.xwechat or xwechat_files)
+./bin/wechat --profile local logout
+```
+
+`link-local` (with `--detect` / `--import`) and `unlink-local` remain available as explicit aliases, as does `--backend local`. Local mode reads `.db` and `-wal` files strictly read-only into private `0700` temporary snapshots, overlays committed SQLite WAL frames, decrypts SQLCipher 4 pages (AES-256-CBC + HMAC-SHA512 + PBKDF2-HMAC-SHA512) in pure Go with full HMAC verification, and decompresses zstd-compressed WCDB message payloads. Derived per-DB keys are cached privately in `local/link.json` (`0600`). Because WeChat only permits one active desktop session per account, `--profile local` is read-only; pair it with `--profile tablet` + `import-local` if you also want to send messages while keeping the official desktop app signed in.
 
 ## State and concurrency
 
