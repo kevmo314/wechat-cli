@@ -72,7 +72,7 @@ func (s *Session) authenticated(ctx context.Context, a *Account, command uint32,
 			path = "/cgi-bin/micromsg-bin/statusnotify"
 		case 109:
 			path = "/cgi-bin/micromsg-bin/getmsgimg"
-		case 106:
+		case 221:
 			path = "/cgi-bin/micromsg-bin/downloadappattach"
 		default:
 			return nil, errors.New("unsupported shortlink route")

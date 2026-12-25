@@ -82,6 +82,15 @@ func validateAttachmentChunk(response []byte, offset, total uint64) ([]byte, uin
 	return data, size, nil
 }
 
+// chunkLength limits a request to the bytes that remain. An unknown total
+// requests a full chunk.
+func chunkLength(offset, total uint64) uint64 {
+	if total > offset {
+		return min(64*1024, total-offset)
+	}
+	return 64 * 1024
+}
+
 // DownloadAttachment downloads bounded chunks through the authenticated native
 // session. It never follows a URL supplied in a message or executes a file.
 func (s *Session) DownloadAttachment(ctx context.Context, a *Account, m Message, out io.Writer) error {
@@ -116,8 +125,8 @@ func (s *Session) DownloadAttachment(ctx context.Context, a *Account, m Message,
 		if attachment.Kind == "image" {
 			request = message(pb(1, p.baseRequest(a.Device, uint64(a.UIN), 0)), pv(2, 0), pb(3, pb(1, []byte(m.From))), pb(4, pb(1, []byte(m.To))), pv(5, total), pv(6, offset), pv(7, 64*1024), pv(8, 0), pv(9, id))
 		} else {
-			command, cgi = 106, 106
-			request = message(pb(1, p.baseRequest(a.Device, uint64(a.UIN), 0)), pb(2, []byte(attachment.appID)), pv(3, 0), pb(4, []byte(attachment.mediaID)), pb(5, []byte(a.Username)), pv(6, total), pv(7, offset), pv(8, 64*1024), pb(9, nil), pv(10, 0), pv(11, 0), pv(12, 0), pv(13, id))
+			command, cgi = 0, 221
+			request = message(pb(1, p.baseRequest(a.Device, uint64(a.UIN), 0)), pb(2, []byte(attachment.appID)), pv(3, 0), pb(4, []byte(attachment.mediaID)), pb(5, []byte(a.Username)), pv(6, total), pv(7, offset), pv(8, chunkLength(offset, total)), pb(9, nil), pv(10, 0), pv(11, 0), pv(12, 0), pv(13, id))
 		}
 		response, err := s.authenticated(ctx, a, command, cgi, request)
 		if err != nil {
