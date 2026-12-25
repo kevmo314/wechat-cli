@@ -273,6 +273,7 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 
 type nativeLoginOptions struct {
 	qr              string
+	url             bool
 	timeout         time.Duration
 	resume          bool
 	profile         string
@@ -283,6 +284,7 @@ func parseNativeLoginOptions(args []string) (nativeLoginOptions, error) {
 	var opts nativeLoginOptions
 	f := flags("login")
 	f.StringVar(&opts.qr, "qr", "", "also save the native QR as PNG")
+	f.BoolVar(&opts.url, "url", false, "print the login URL to standard output instead of drawing a QR code")
 	f.DurationVar(&opts.timeout, "timeout", 8*time.Minute, "overall login timeout")
 	f.BoolVar(&opts.resume, "resume", false, "resume the saved QR/approval attempt")
 	f.StringVar(&opts.profile, "profile", native.DesktopProfile, "phone, tablet, or desktop (use a separate --config-dir)")
@@ -378,7 +380,11 @@ func nativeLogin(ctx context.Context, store Store, s nativeStore, args []string)
 			mime = "image/jpeg"
 		}
 		content := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(attempt.Image)
-		if err = displayLoginQR(ctx, newClient(defaultBaseURL, "").HTTP, os.Stderr, QRCode{Content: content}, opts.qr); err != nil {
+		show, out := displayLoginQR, io.Writer(os.Stderr)
+		if opts.url {
+			show, out = displayLoginURL, os.Stdout
+		}
+		if err = show(ctx, newClient(defaultBaseURL, "").HTTP, out, QRCode{Content: content}, opts.qr); err != nil {
 			return err
 		}
 	}

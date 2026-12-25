@@ -167,3 +167,27 @@ func TestQRRejectsMalformedAndOversizedImages(t *testing.T) {
 		t.Fatalf("cancellation lost: %v", err)
 	}
 }
+
+func TestDisplayLoginURLPrintsOnlyPayload(t *testing.T) {
+	want := "http://weixin.qq.com/x/example"
+	image, err := qrcode.Encode(want, qrcode.Medium, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	path := filepath.Join(t.TempDir(), "login.png")
+	content := "data:image/png;base64," + base64.StdEncoding.EncodeToString(image)
+	if err = displayLoginURL(context.Background(), http.DefaultClient, &out, QRCode{Content: content}, path); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != want+"\n" {
+		t.Fatalf("unexpected output %q", out.String())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := decodeQRImage(data); err != nil || got != want {
+		t.Fatalf("saved PNG decodes to %q: %v", got, err)
+	}
+}

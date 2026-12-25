@@ -23,7 +23,7 @@ Choose `--profile phone`, `--profile tablet`, or `--profile desktop`. Each profi
 
 `wechat login --profile tablet` selects the same account directory as `wechat --profile tablet login`. Without a profile flag, `login` uses desktop. If matching saved profiles exist in multiple directories, the CLI reports the paths instead of choosing one silently. Select the intended session and its archive with `wechat --config-dir DIR --profile desktop status` (or `read` / `tui`); existing files are preserved.
 
-The terminal QR uses explicit black-on-white colors. Server PNG/JPEG QR images are scanned and rerendered as terminal blocks. `login --qr login.png` also saves an image; `login --resume` resumes an unexpired attempt. Logging in again replaces the saved session after approval; until then the old one is kept. New-device phone/LAN verification challenges are detected but not implemented.
+The terminal QR uses explicit black-on-white colors. Server PNG/JPEG QR images are scanned and rerendered as terminal blocks. `login --qr login.png` also saves an image; `login --url` prints only the login URL; `login --resume` resumes an unexpired attempt. Logging in again replaces the saved session after approval; until then the old one is kept. New-device phone/LAN verification challenges are detected but not implemented.
 
 ## Terminal interface
 

@@ -145,6 +145,26 @@ func fetchQRPayload(ctx context.Context, client *http.Client, content string) (s
 	return decodeQRImage(data)
 }
 
+// displayLoginURL prints only the QR payload, for scripts and for terminals
+// that cannot show a scannable code. A PNG is still saved when requested.
+func displayLoginURL(ctx context.Context, client *http.Client, out io.Writer, q QRCode, pngPath string) error {
+	payload, err := loginQRPayload(ctx, client, q.Content)
+	if err != nil {
+		return err
+	}
+	if pngPath != "" {
+		data, err := qrcode.Encode(payload, qrcode.Medium, 512)
+		if err != nil {
+			return err
+		}
+		if err = os.WriteFile(pngPath, data, 0600); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprintln(out, payload)
+	return err
+}
+
 func displayLoginQR(ctx context.Context, client *http.Client, out io.Writer, q QRCode, pngPath string) error {
 	payload, err := loginQRPayload(ctx, client, q.Content)
 	if err != nil {
