@@ -160,7 +160,20 @@ func (c *chatService) reply(ctx context.Context, target native.Message, text, na
 	return c.deliver(ctx, target.Peer, text, &target, name)
 }
 func (c *chatService) deliver(ctx context.Context, peer, text string, reply *native.Message, name string) chatSendResult {
-	result := chatSendResult{Peer: peer, Text: text, ReplyTo: reply}
+	return c.submit(ctx, chatSendResult{Peer: peer, Text: text, ReplyTo: reply}, func(session *native.Session, account *native.Account) (native.Message, error) {
+		if reply != nil {
+			return session.SendReply(ctx, account, *reply, text, name)
+		}
+		id, err := session.SendText(ctx, account, peer, text)
+		return native.Message{ID: id, From: c.owner, To: peer, Peer: peer, Text: text, Type: 1, Timestamp: uint32(time.Now().Unix()), Outgoing: true}, err
+	})
+}
+func (c *chatService) sendFile(ctx context.Context, peer, name string, data []byte) chatSendResult {
+	return c.submit(ctx, chatSendResult{Peer: peer, Text: name}, func(session *native.Session, account *native.Account) (native.Message, error) {
+		return session.SendFile(ctx, account, peer, name, data)
+	})
+}
+func (c *chatService) submit(ctx context.Context, result chatSendResult, send func(*native.Session, *native.Account) (native.Message, error)) chatSendResult {
 	lock, err := c.store.lock(ctx)
 	if err != nil {
 		result.Err = err
@@ -181,13 +194,7 @@ func (c *chatService) deliver(ctx context.Context, peer, text string, reply *nat
 		return result
 	}
 	defer session.Close()
-	if reply != nil {
-		result.Message, err = session.SendReply(ctx, state.Account, *reply, text, name)
-	} else {
-		var id string
-		id, err = session.SendText(ctx, state.Account, peer, text)
-		result.Message = native.Message{ID: id, From: c.owner, To: peer, Peer: peer, Text: text, Type: 1, Timestamp: uint32(time.Now().Unix()), Outgoing: true}
-	}
+	result.Message, err = send(session, state.Account)
 	if err != nil {
 		result.Err = err
 		return result

@@ -177,3 +177,13 @@ Type-51 own-account messages carry cross-device controls as XML. The TUI recogni
 Opcode 4's `hasreadchatlist` supplies per-conversation `lastreadtime` boundaries; its `unreadchatlist` does not mark conversations read. Unrelated control opcodes stay archived without affecting badges. Controls do not count as incoming chat activity or cause outgoing read notifications for already-covered messages.
 
 The model tracks exact unread message IDs, persists them with drafts, and reconstructs older count-only saves. Boundaries are recovered from archived controls on startup and applied monotonically, so replay and delayed delivery do not reintroduce already-read messages or clear newer ones. Validation includes parsing archived account controls without submitting any requests, plus synthetic tests for partial clears, same-second sequence boundaries, bulk lists, account/target mismatches, malformed metadata, and restored unread state.
+
+## File messages
+
+`send --file` uploads through authenticated shortlink requests to `/cgi-bin/micromsg-bin/uploadappattach` (CGI 220) in ordered 50,000-byte chunks sharing one client ID, then submits a type-6 app message through `sendappmsg` (CGI 222) that references the returned media ID. An upload failure sends no message; a failure after submission is reported as uncertain and is never retried automatically.
+
+File downloads use `/cgi-bin/micromsg-bin/downloadappattach`, whose business CGI is 221. The earlier value, 106, produced replies labelled 221 that the client rejected.
+
+Live validation on 2026-12-25 with the tablet profile: a 118,052-byte file sent to `filehelper` downloaded byte-for-byte identical, and a file message to another account was accepted. Repeating an interrupted download of one file returned status -2; the cause is not established.
+
+Wire reference: [Ipad860 upload](https://github.com/o14547/Ipad860/blob/main/models/Tools/UploadApp.go).

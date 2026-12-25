@@ -56,7 +56,7 @@ The native message timestamp has whole-second precision. Messages in the same se
 
 Translations use WeChat's authenticated server API, with no separate translation account or API key. English is the default; use `tui --language zh_CN` to change it. Translations appear below the original and are cached privately. Deleted messages are marked and cannot be quoted or translated. Group names use contact and group-member data when available.
 
-Images render as colored terminal blocks. Image and file downloads are supported; voice/video downloads and media uploads are not implemented. On a remote terminal, opening a URL may require your terminal's Ctrl+click support. Quoted replies are implemented but have not yet been tested with a live send.
+Images render as colored terminal blocks. Image and file downloads are supported; files up to 25 MB can be sent with `send --file`. Voice/video downloads and inline image/voice/video uploads are not implemented. On a remote terminal, opening a URL may require your terminal's Ctrl+click support. Quoted replies are implemented but have not yet been tested with a live send.
 
 Drafts stay with each chat and clear immediately when submitted. Failed sends can restore their draft; interrupted sends are never automatically retried because delivery may be uncertain.
 
@@ -70,6 +70,7 @@ The Contacts page searches known contacts and chats by name, remark, alias, or I
 ./bin/wechat history --limit 50
 ./bin/wechat contacts
 ./bin/wechat send --to RECIPIENT_ID --text 'Hello!'
+./bin/wechat send --to RECIPIENT_ID --file report.pdf
 ./bin/wechat send --to RECIPIENT_ID --text 'Reply' --reply-to MESSAGE_ID
 ./bin/wechat wait --timeout 60s --json
 ./bin/wechat wait --from RECIPIENT_ID --json

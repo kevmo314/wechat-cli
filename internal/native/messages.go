@@ -66,6 +66,8 @@ func (s *Session) authenticated(ctx context.Context, a *Account, command uint32,
 			path = "/cgi-bin/micromsg-bin/gettranstext"
 		case 222:
 			path = "/cgi-bin/micromsg-bin/sendappmsg"
+		case 220:
+			path = "/cgi-bin/micromsg-bin/uploadappattach"
 		case 551:
 			path = "/cgi-bin/micromsg-bin/getchatroommemberdetail"
 		case 251:

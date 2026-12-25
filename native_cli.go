@@ -525,6 +525,7 @@ func nativeSend(ctx context.Context, s nativeStore, args []string) error {
 	text := f.String("text", "", "text to send")
 	stdin := f.Bool("stdin", false, "read message text from standard input")
 	replyID := f.String("reply-to", "", "quote this archived server message ID")
+	file := f.String("file", "", "send this file instead of text")
 	if err := parse(f, args); err != nil {
 		return err
 	}
@@ -537,6 +538,12 @@ func nativeSend(ctx context.Context, s nativeStore, args []string) error {
 			textSet = true
 		}
 	})
+	if *file != "" {
+		if textSet || *stdin || *replyID != "" {
+			return errors.New("--file cannot be combined with --text, --stdin, or --reply-to")
+		}
+		return nativeSendFile(ctx, s, *to, *file)
+	}
 	if *stdin {
 		if textSet {
 			return errors.New("use either --text or --stdin")
@@ -579,6 +586,41 @@ func nativeSend(ctx context.Context, s nativeStore, args []string) error {
 	} else {
 		result = service.send(ctx, *to, *text)
 	}
+	if result.Err != nil {
+		return result.Err
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]string{"id": result.Message.ID, "status": "accepted"})
+}
+
+func readUpload(path string) (string, []byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil, errors.New("--file must be a regular file")
+	}
+	if info.Size() == 0 || info.Size() > native.MaxUploadBytes {
+		return "", nil, fmt.Errorf("file must contain 1–%d bytes", native.MaxUploadBytes)
+	}
+	data, err := os.ReadFile(path)
+	return filepath.Base(path), data, err
+}
+
+func nativeSendFile(ctx context.Context, s nativeStore, to, path string) error {
+	name, data, err := readUpload(path)
+	if err != nil {
+		return err
+	}
+	state, err := s.state()
+	if err != nil {
+		return err
+	}
+	if state.Account == nil {
+		return errors.New("not logged in natively; run wechat login")
+	}
+	service := &chatService{store: s, owner: state.Account.Username}
+	result := service.sendFile(ctx, to, name, data)
 	if result.Err != nil {
 		return result.Err
 	}

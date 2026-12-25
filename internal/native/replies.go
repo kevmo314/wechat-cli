@@ -87,6 +87,13 @@ func (s *Session) SendReply(ctx context.Context, a *Account, target Message, tex
 	if err != nil {
 		return result, err
 	}
+	return s.sendApp(ctx, a, target.Peer, 57, content, "reply")
+}
+
+// sendApp submits one app message. Errors after submission report an uncertain
+// outcome under the given label because the server may have delivered it.
+func (s *Session) sendApp(ctx context.Context, a *Account, peer string, kind uint64, content, label string) (Message, error) {
+	var result Message
 	random, err := randomBytes(16)
 	if err != nil {
 		return result, err
@@ -94,11 +101,11 @@ func (s *Session) SendReply(ctx context.Context, a *Account, target Message, tex
 	clientID := "wechat-cli-" + hex.EncodeToString(random)
 	now := uint64(time.Now().Unix())
 	p, _ := profileFor(a.Profile)
-	app := message(pb(1, []byte(a.Username)), pb(2, nil), pv(3, 0), pb(4, []byte(target.Peer)), pv(5, 57), pb(6, []byte(content)), pv(7, now), pb(8, []byte(clientID)), pv(10, 1))
+	app := message(pb(1, []byte(a.Username)), pb(2, nil), pv(3, 0), pb(4, []byte(peer)), pv(5, kind), pb(6, []byte(content)), pv(7, now), pb(8, []byte(clientID)), pv(10, 1))
 	request := message(pb(1, p.baseRequest(a.Device, uint64(a.UIN), 0)), pb(2, app), pv(4, now), pv(9, 0), pv(10, 0), pv(11, 0))
 	response, err := s.authenticated(ctx, a, 0, 222, request)
 	if err != nil {
-		return result, fmt.Errorf("reply outcome uncertain; do not automatically retry: %w", err)
+		return result, fmt.Errorf("%s outcome uncertain; do not automatically retry: %w", label, err)
 	}
 	if err = requireSuccess(response); err != nil {
 		return result, err
@@ -106,23 +113,23 @@ func (s *Session) SendReply(ctx context.Context, a *Account, target Message, tex
 	for _, echo := range []struct {
 		field    uint64
 		expected string
-	}{{3, a.Username}, {4, target.Peer}, {6, clientID}} {
+	}{{3, a.Username}, {4, peer}, {6, clientID}} {
 		value, err := optionalBytes(response, echo.field)
 		if err != nil {
 			return result, err
 		}
 		if len(value) > 0 && string(value) != echo.expected {
-			return result, errors.New("reply outcome uncertain: receipt identity mismatch")
+			return result, fmt.Errorf("%s outcome uncertain: receipt identity mismatch", label)
 		}
 	}
 	id, err := getInt(response, 9)
 	if err != nil || id == 0 {
-		return result, errors.New("reply outcome uncertain: missing server message ID")
+		return result, fmt.Errorf("%s outcome uncertain: missing server message ID", label)
 	}
 	timestamp, _ := optionalInt(response, 7)
 	if timestamp == 0 || timestamp > 0xffffffff {
 		timestamp = now
 	}
-	result = Message{ID: strconv.FormatUint(id, 10), From: a.Username, To: target.Peer, Peer: target.Peer, Type: 49, Text: "<msg>" + content + "</msg>", Timestamp: uint32(timestamp), Outgoing: true}
+	result = Message{ID: strconv.FormatUint(id, 10), From: a.Username, To: peer, Peer: peer, Type: 49, Text: "<msg>" + content + "</msg>", Timestamp: uint32(timestamp), Outgoing: true}
 	return result, nil
 }
