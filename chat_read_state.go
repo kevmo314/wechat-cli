@@ -100,6 +100,9 @@ func (m chatModel) readBoundary() (native.Message, bool) {
 		v := m.messages[i]
 		_, recalled := native.RecallFor(v)
 		if v.Peer == m.selected && (visibleChatMessage(v) || recalled) {
+			if read, ok := m.remoteReads[v.Peer]; ok && read.Covers(v) {
+				return native.Message{}, false
+			}
 			return v, true
 		}
 	}

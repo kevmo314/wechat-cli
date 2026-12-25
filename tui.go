@@ -48,6 +48,8 @@ var (
 )
 
 type chatModel struct {
+	unreadIDs                         map[string]map[string]bool
+	remoteReads                       map[string]native.ReadBoundary
 	contactUI                         contactPage
 	ctx                               context.Context
 	backend                           chatBackend
@@ -128,6 +130,7 @@ func newChatModel(ctx context.Context, backend chatBackend, owner, profile strin
 	m := chatModel{
 		ctx: ctx, backend: backend, owner: owner, profile: profile, offline: offline, syncing: !offline,
 		focus: focusCompose, search: search, composer: composer, viewport: viewport.New(60, 12),
+		unreadIDs: map[string]map[string]bool{}, remoteReads: map[string]native.ReadBoundary{},
 		contacts: data.Contacts, seen: map[string]bool{}, drafts: map[string]string{}, unread: map[string]int{},
 		rosterLoaded: map[string]bool{}, rosterLoading: map[string]bool{},
 		readScheduled: map[string]bool{}, readAttempted: map[string]bool{},
@@ -155,8 +158,14 @@ func chatWait(d time.Duration) tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return chatTick{} })
 }
 func (m *chatModel) addMessages(messages []native.Message, incoming bool) {
+	m.restoreUnreadIDs()
 	for _, v := range messages {
 		native.NormalizeMessage(&v)
+		for _, read := range native.RemoteReads(v, m.owner) {
+			if old, ok := m.remoteReads[read.Peer]; !ok || read.NewerThan(old) {
+				m.remoteReads[read.Peer] = read
+			}
+		}
 		if m.seen[v.ID] {
 			for i := range m.messages {
 				if m.messages[i].ID == v.ID {
@@ -185,11 +194,12 @@ func (m *chatModel) addMessages(messages []native.Message, incoming bool) {
 			}
 		}
 		if incoming && !v.Outgoing && visibleChatMessage(v) && (v.Peer != m.selected || !m.chatVisible() || !m.viewport.AtBottom()) {
-			m.unread[v.Peer]++
+			m.addUnread(v)
 		}
 	}
 	native.ProjectMessages(m.messages)
 	native.SortMessages(m.messages)
+	m.applyRemoteReads()
 }
 func visibleChatMessage(v native.Message) bool {
 	if v.Hidden {
@@ -384,7 +394,7 @@ func (m *chatModel) selectPeer(peer string) {
 	m.manualMessageSelection = false
 	m.composer.SetValue(m.drafts[peer])
 	if m.chatVisible() {
-		m.unread[peer] = 0
+		m.markChatRead(peer)
 	}
 	m.refreshHistory(true)
 }
@@ -407,7 +417,7 @@ func (m *chatModel) setFocus(focus int) tea.Cmd {
 		return m.search.Focus()
 	case focusCompose:
 		if m.viewport.AtBottom() && m.chatVisible() {
-			m.unread[m.selected] = 0
+			m.markChatRead(m.selected)
 		}
 		return m.composer.Focus()
 	}
@@ -575,7 +585,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.FocusMsg:
 		m.terminalFocused = true
 		if m.viewport.AtBottom() && m.chatVisible() {
-			m.unread[m.selected] = 0
+			m.markChatRead(m.selected)
 		}
 		return m, m.attention(false)
 	case tea.BlurMsg:
@@ -771,7 +781,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "pgdown":
 				m.viewport.HalfPageDown()
 				if m.viewport.AtBottom() {
-					m.unread[m.selected] = 0
+					m.markChatRead(m.selected)
 				}
 				return m, m.attention(false)
 			case "ctrl+home":
@@ -779,7 +789,7 @@ func (m chatModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			case "ctrl+end":
 				m.viewport.GotoBottom()
-				m.unread[m.selected] = 0
+				m.markChatRead(m.selected)
 				return m, m.attention(false)
 			case "esc":
 				m.query = ""
@@ -1038,8 +1048,12 @@ func nativeTUI(ctx context.Context, store Store, args []string, requested string
 		if saved.Unread != nil {
 			model.unread = saved.Unread
 		}
+		if saved.UnreadIDs != nil {
+			model.unreadIDs = saved.UnreadIDs
+		}
+		model.applyRemoteReads()
 		model.composer.SetValue(model.drafts[model.selected])
-		model.unread[model.selected] = 0
+		model.markChatRead(model.selected)
 	}
 	final, runErr := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithReportFocus(), tea.WithContext(uiCtx)).Run()
 	cancel()
@@ -1049,7 +1063,7 @@ func nativeTUI(ctx context.Context, store Store, args []string, requested string
 		if result.selected != "" {
 			result.drafts[result.selected] = result.composer.Value()
 		}
-		if saveErr := s.save("drafts.json", chatDraftState{Owner: result.owner, Drafts: result.drafts, Failed: result.failedDrafts, Unread: result.unread, Replies: result.replyTargets, FailedReplies: result.failedReplyTargets}); saveErr != nil {
+		if saveErr := s.save("drafts.json", chatDraftState{Owner: result.owner, Drafts: result.drafts, Failed: result.failedDrafts, Unread: result.unread, UnreadIDs: result.unreadIDs, Replies: result.replyTargets, FailedReplies: result.failedReplyTargets}); saveErr != nil {
 			return fmt.Errorf("could not save drafts: %w", saveErr)
 		}
 		if result.nextProfile != "" {

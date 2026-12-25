@@ -127,7 +127,7 @@ func (m *chatModel) refreshHistory(bottom bool) {
 	if bottom {
 		m.viewport.GotoBottom()
 		if m.chatVisible() {
-			m.unread[m.selected] = 0
+			m.markChatRead(m.selected)
 		}
 	} else if start, ok := m.messageStarts[anchorID]; ok {
 		end := start + 1

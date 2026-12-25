@@ -101,10 +101,11 @@ func chooseProfile(ctx context.Context) (string, error) {
 }
 
 type chatDraftState struct {
-	Replies       map[string]native.Message `json:"replies,omitempty"`
-	FailedReplies map[string]native.Message `json:"failed_replies,omitempty"`
-	Owner         string                    `json:"owner"`
-	Drafts        map[string]string         `json:"drafts"`
-	Failed        map[string]string         `json:"failed,omitempty"`
-	Unread        map[string]int            `json:"unread,omitempty"`
+	UnreadIDs     map[string]map[string]bool `json:"unread_ids,omitempty"`
+	Replies       map[string]native.Message  `json:"replies,omitempty"`
+	FailedReplies map[string]native.Message  `json:"failed_replies,omitempty"`
+	Owner         string                     `json:"owner"`
+	Drafts        map[string]string          `json:"drafts"`
+	Failed        map[string]string          `json:"failed,omitempty"`
+	Unread        map[string]int             `json:"unread,omitempty"`
 }
