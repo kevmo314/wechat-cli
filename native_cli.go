@@ -327,7 +327,7 @@ func nativeLogin(ctx context.Context, store Store, s nativeStore, args []string)
 		return err
 	}
 	if state.Account != nil {
-		return errors.New("already logged in natively; use logout or a different --config-dir")
+		fmt.Fprintln(os.Stderr, "Replacing the saved login once this one is approved; the message archive is kept.")
 	}
 	host := "long.weixin.qq.com"
 	var attempt *native.LoginAttempt
