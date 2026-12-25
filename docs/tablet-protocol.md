@@ -209,7 +209,7 @@ profile currently requires modern 24-byte account request/response keys; there
 is no legacy CBC account-key fallback.
 
 Remaining gaps include account-specific verification challenges, complete
-Android risk metadata, automatic authorization renewal/reconnect, media
+Android risk metadata, automatic reconnect, media
 transfer, and complete history retrieval. Coexistence is an observation on one
 account, rather than a universal server-policy guarantee. The working desktop
 backend remains available and its default behavior has not changed.

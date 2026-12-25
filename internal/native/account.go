@@ -23,6 +23,9 @@ type Account struct {
 	ResponseKey []byte `json:"response_key"`
 	AutoAuthKey []byte `json:"auto_auth_key,omitempty"`
 	KeyInfo     []byte `json:"key_info,omitempty"`
+	// OnRenew persists replaced credentials before they are used. Renewal is
+	// disabled without it, since losing the new keys would end the login.
+	OnRenew func(*Account) error `json:"-"`
 }
 
 func (a *Account) Validate() error {
@@ -143,6 +146,16 @@ func (s *Session) Authenticate(ctx context.Context, attempt *LoginAttempt) (*Acc
 }
 
 func decodeAccount(response, private, device []byte, host string, cookie []byte) (*Account, error) {
+	result, err := decodeCredentials(response, private, device, host, cookie)
+	if err != nil {
+		return nil, err
+	}
+	return result, result.Validate()
+}
+
+// decodeCredentials leaves Username empty when the server omits it, as it does
+// in renewal replies.
+func decodeCredentials(response, private, device []byte, host string, cookie []byte) (*Account, error) {
 	mask, err := getInt(response, 2)
 	if err != nil {
 		return nil, err
@@ -162,7 +175,7 @@ func decodeAccount(response, private, device []byte, host string, cookie []byte)
 	if err != nil || uin > 0xffffffff {
 		return nil, errors.New("invalid native account UIN")
 	}
-	username, err := getBytes(account, 1)
+	username, err := optionalBytes(account, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -217,6 +230,5 @@ func decodeAccount(response, private, device []byte, host string, cookie []byte)
 	if err != nil {
 		return nil, err
 	}
-	result := &Account{Host: host, Device: device, UIN: uint32(uin), Username: string(username), Cookie: cookie, SessionKey: key, RequestKey: requestKey, ResponseKey: responseKey, AutoAuthKey: auto, KeyInfo: info}
-	return result, result.Validate()
+	return &Account{Host: host, Device: device, UIN: uint32(uin), Username: string(username), Cookie: cookie, SessionKey: key, RequestKey: requestKey, ResponseKey: responseKey, AutoAuthKey: auto, KeyInfo: info}, nil
 }

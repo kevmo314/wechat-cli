@@ -25,6 +25,8 @@ Choose `--profile phone`, `--profile tablet`, or `--profile desktop`. Each profi
 
 The terminal QR uses explicit black-on-white colors. Server PNG/JPEG QR images are scanned and rerendered as terminal blocks. `login --qr login.png` also saves an image; `login --url` prints only the login URL; `login --resume` resumes an unexpired attempt. Logging in again replaces the saved session after approval; until then the old one is kept. New-device phone/LAN verification challenges are detected but not implemented.
 
+An expired session renews itself from the key saved at login, without another QR code. If the server refuses the renewal, for example after another login replaced this one, run `login` again.
+
 ## Terminal interface
 
 The conversation list stays visible and the message box stays focused. Messages have compact sender/time labels and indented wrapped lines. Pinned chats are marked `PIN`; unread counts and terminal notifications indicate incoming messages. Viewed conversations send read-state updates while visible, focused, and scrolled to the bottom.

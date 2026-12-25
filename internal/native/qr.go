@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
@@ -182,6 +183,14 @@ func openEnvelope(data, key, aad []byte) ([]byte, error) {
 // prelogin performs a signed native business exchange. As in the successful
 // account-free probe, notice checksums are currently zero; rejection is final.
 func (s *Session) preloginWithProfile(ctx context.Context, p protocolProfile, command uint32, cgi uint64, plain, cookie []byte) ([]byte, []byte, error) {
+	return s.preloginWithKey(ctx, p, command, cgi, plain, cookie, nil)
+}
+
+// preloginWithKey also proves possession of a saved login when authKey is set.
+func (s *Session) preloginWithKey(ctx context.Context, p protocolProfile, command uint32, cgi uint64, plain, cookie, authKey []byte) ([]byte, []byte, error) {
+	if len(authKey) > 0 && len(authKey) < 24 {
+		return nil, nil, errors.New("invalid saved native login key")
+	}
 	pin, ok := businessPins[s.Region]
 	if !ok {
 		return nil, nil, errors.New("unsupported native business region")
@@ -215,12 +224,18 @@ func (s *Session) preloginWithProfile(ctx context.Context, p protocolProfile, co
 	if err != nil {
 		return nil, nil, err
 	}
+	var proof []byte
+	if len(authKey) > 0 {
+		if proof, err = sealEnvelope(seed, authKey[:24], digest(prefix)); err != nil {
+			return nil, nil, err
+		}
+	}
 	derived := expand(mac([]byte("security hdkf expand"), seed), digest(prefix), 56)
-	encrypted, err := sealEnvelope(plain, derived[:24], digest(message(prefix, token)))
+	encrypted, err := sealEnvelope(plain, derived[:24], digest(message(prefix, token, proof)))
 	if err != nil {
 		return nil, nil, err
 	}
-	request := message(pv(1, 1), pb(2, message(pv(1, 415), pb(2, public))), pb(3, token), pb(4, nil), pb(5, encrypted))
+	request := message(pv(1, 1), pb(2, message(pv(1, 415), pb(2, public))), pb(3, token), pb(4, proof), pb(5, encrypted))
 	header := p.preloginHeader(cookie, cgi, uint64(len(plain)), pin.version)
 	n := len(header) + 3
 	if n > 63 {
@@ -230,10 +245,11 @@ func (s *Session) preloginWithProfile(ctx context.Context, p protocolProfile, co
 	packet := message([]byte{0xbf, byte(flags), byte(flags >> 8)}, header, request)
 	var reply []byte
 	if command == 0 {
-		if cgi != 502 {
-			return nil, nil, errors.New("unsupported shortlink probe route")
+		route := map[uint64]string{502: "getloginqrcode", 763: "secautoauth"}[cgi]
+		if route == "" {
+			return nil, nil, errors.New("unsupported shortlink login route")
 		}
-		reply, err = s.shortExchange(ctx, strings.Replace(s.host, "long", "short", 1), "/cgi-bin/micromsg-bin/getloginqrcode", packet)
+		reply, err = s.shortExchange(ctx, strings.Replace(s.host, "long", "short", 1), "/cgi-bin/micromsg-bin/"+route, packet)
 	} else {
 		reply, err = s.rpc(ctx, command, packet)
 	}
@@ -251,7 +267,7 @@ func (s *Session) preloginWithProfile(ctx context.Context, p protocolProfile, co
 	boundary := int(flags >> 2 & 63)
 	code := int32(binary.BigEndian.Uint32(reply[offset+2 : offset+6]))
 	if code != 0 {
-		return nil, nil, fmt.Errorf("native QR business status %d", code)
+		return nil, nil, fmt.Errorf("native login business status %d", code)
 	}
 	if boundary < offset+10+int(flags>>8&15) || boundary > len(reply) {
 		return nil, nil, errors.New("invalid native business boundary")
@@ -270,19 +286,23 @@ func (s *Session) preloginWithProfile(ctx context.Context, p protocolProfile, co
 		return nil, nil, err
 	}
 	credential, err := getInt(hybrid, 2)
-	if err != nil || credential != 1 {
+	if err != nil || (credential != 1 && (credential != 2 || len(authKey) == 0)) {
 		return nil, nil, errors.New("unexpected native business credential")
 	}
 	ciphertext, err := getBytes(hybrid, 3)
 	if err != nil {
 		return nil, nil, err
 	}
-	signature, err := getBytes(hybrid, 4)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err = verifySignature(pin.signature, digest(message(encrypted, ciphertext)), signature); err != nil {
-		return nil, nil, err
+	// Credential 2 is authenticated by the saved key instead of a signature:
+	// the reply key below depends on the seed that only its holder can open.
+	if credential == 1 {
+		signature, err := getBytes(hybrid, 4)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err = verifySignature(pin.signature, digest(message(encrypted, ciphertext)), signature); err != nil {
+			return nil, nil, err
+		}
 	}
 	remote, err := ecdh.P256().NewPublicKey(remotePoint)
 	if err != nil {
@@ -292,7 +312,7 @@ func (s *Session) preloginWithProfile(ctx context.Context, p protocolProfile, co
 	if err != nil {
 		return nil, nil, err
 	}
-	response, err := openEnvelope(ciphertext, digest(shared)[:24], digest(message(derived[24:], plain, []byte("415"), remotePoint, []byte("1"))))
+	response, err := openEnvelope(ciphertext, digest(shared)[:24], digest(message(derived[24:], plain, []byte("415"), remotePoint, []byte(strconv.FormatUint(credential, 10)))))
 	if err != nil {
 		return nil, nil, err
 	}

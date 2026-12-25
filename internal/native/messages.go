@@ -24,7 +24,21 @@ func businessChecksum(uin uint32, plain []byte) uint32 {
 	h.Write(plain)
 	return h.Sum32()
 }
+
+// authenticated renews an expired login once and repeats the request. The
+// server rejects an expired session before handling its contents, so the
+// repeated request cannot duplicate a message.
 func (s *Session) authenticated(ctx context.Context, a *Account, command uint32, cgi uint64, plain []byte) ([]byte, error) {
+	body, err := s.exchange(ctx, a, command, cgi, plain)
+	if !errors.Is(err, ErrSessionExpired) || a.OnRenew == nil || len(a.AutoAuthKey) == 0 {
+		return body, err
+	}
+	if renewErr := s.Renew(ctx, a); renewErr != nil {
+		return nil, fmt.Errorf("%w; automatic renewal failed: %w", err, renewErr)
+	}
+	return s.exchange(ctx, a, command, cgi, plain)
+}
+func (s *Session) exchange(ctx context.Context, a *Account, command uint32, cgi uint64, plain []byte) ([]byte, error) {
 	if err := a.Validate(); err != nil {
 		return nil, err
 	}
@@ -97,6 +111,9 @@ func (s *Session) authenticated(ctx context.Context, a *Account, command uint32,
 	boundary := int(flags >> 2 & 63)
 	cookieLen := int(flags >> 8 & 15)
 	code := int32(binary.BigEndian.Uint32(reply[offset+2 : offset+6]))
+	if code == -13 {
+		return nil, ErrSessionExpired
+	}
 	if code != 0 {
 		return nil, fmt.Errorf("native session returned status %d; session may need login again", code)
 	}

@@ -155,7 +155,7 @@ also describe a single desktop session. A tablet protocol may be a separate
 research direction, but merely changing the device label is not a validated
 solution.
 
-Remaining gaps include session renewal, reconnect handling, phone/LAN device
+Remaining gaps include reconnect handling, phone/LAN device
 verification, official profile import, media transfer, and comprehensive
 contact discovery. Unknown sync commands are retained privately before cursor
 advancement so the current decoder does not discard them.
@@ -187,3 +187,13 @@ File downloads use `/cgi-bin/micromsg-bin/downloadappattach`, whose business CGI
 Live validation on 2026-12-25 with the tablet profile: a 118,052-byte file sent to `filehelper` downloaded byte-for-byte identical, and a file message to another account was accepted. Repeating an interrupted download of one file returned status -2; the cause is not established.
 
 Wire reference: [Ipad860 upload](https://github.com/o14547/Ipad860/blob/main/models/Tools/UploadApp.go).
+
+## Session renewal
+
+An envelope status of -13 means the session expired. The client then submits the key saved at login to `/cgi-bin/micromsg-bin/secautoauth` (CGI 763) once over the shortlink, saves the replacement credentials, and repeats the original request once. The server rejects an expired session before handling its contents, so the repeat cannot duplicate a message. Renewal is not attempted unless the new credentials can be saved.
+
+The renewal envelope also seals its seed with the first 24 bytes of the saved key, and replies may use credential 2, which carries no signature. Renewal replies omit the username, so the account is matched by UIN.
+
+Live validation on 2026-12-25 with the tablet profile: an invalidated session renewed automatically and later calls used the saved replacement. A login from 2026-12-17 was refused with status -2023 after a newer login had been made, so how long an unused key stays valid is not established.
+
+Wire reference: [agent-wechat](https://github.com/thisnick/agent-wechat/tree/main/packages/native-client-rust/crates/wechat-protocol).

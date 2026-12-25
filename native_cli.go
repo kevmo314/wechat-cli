@@ -125,6 +125,12 @@ func (s nativeStore) state() (nativeState, error) {
 	}
 	if err == nil && result.Account != nil {
 		err = result.Account.Validate()
+		// Callers that make requests hold the state lock, so the cursor read
+		// here is still current if a request renews the login.
+		cursor := result.Cursor
+		result.Account.OnRenew = func(a *native.Account) error {
+			return s.save("state.json", nativeState{Account: a, Cursor: cursor})
+		}
 	}
 	return result, err
 }
