@@ -180,7 +180,7 @@ the authenticated shortlink:
 logic, which creates a second JavaScript global that shares one heap. Nested
 same-origin frames provide that. Native events used are `onSubPackageReady`,
 `onAppRoute`, `onAppRouteDone`, `onRequestTaskStateChange` and `onKeyboard*`.
-Files are in `wechat/web/miniprogram/`; tested with base library 3.17.6.
+Files are in `internal/miniprogram/web/`; tested with base library 3.17.6.
 
 Wire references: [Android message schemas](https://github.com/betteray/WeChat/tree/HEAD/WeChat/Proto/versions),
 [agent-wechat](https://github.com/thisnick/agent-wechat/tree/main/packages/native-client-rust/crates/wechat-protocol), and
