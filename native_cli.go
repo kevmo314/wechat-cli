@@ -192,6 +192,8 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 		return attachmentCommand(ctx, store, args)
 	case "wait":
 		return waitMessage(ctx, store, args)
+	case "miniprogram":
+		return miniProgramCommand(ctx, s, args)
 	case "daemon":
 		return daemonCommand(ctx, store, s, args)
 	case "install":

@@ -163,6 +163,22 @@ cursors returned contacts and settings, but no messages. The limit therefore
 appears to be server retention rather than cursor handling, and no other
 history endpoint is known.
 
+Mini program requests were tested on 2026-12-28 with a tablet session. All use
+the authenticated shortlink:
+
+| Route | CGI | Result |
+| --- | ---: | --- |
+| `micromsg-bin/mmwebsearch` | 719 | Search; category `262208` limits it to mini programs. JSON reply, with no base request |
+| `mmbiz-bin/wxaapp/getwxausagerecord` | 1148 | Recently used usernames and times |
+| `mmbiz-bin/wxaattr/wxaattrsync` | 1151 | Name, owner, version and allowed servers |
+| `mmbiz-bin/wxaapp/getwxacdndownloadurl` | 1139 | Temporary address of the released `wxapkg` |
+| `mmbiz-bin/js-login` | 1029 | Single-use `wx.login` code |
+| `mmbiz-bin/wxaattr/launchwxaapp` | 1122 | Accepted, returning permissions and the base library; not used by the CLI |
+
+Wire references: [Android message schemas](https://github.com/betteray/WeChat/tree/HEAD/WeChat/Proto/versions),
+[agent-wechat](https://github.com/thisnick/agent-wechat/tree/main/packages/native-client-rust/crates/wechat-protocol), and
+[Ipad860](https://github.com/o14547/Ipad860/tree/main/models/Wxapp).
+
 Remaining gaps include reconnect handling, phone/LAN device
 verification, official profile import, media transfer, and comprehensive
 contact discovery. Unknown sync commands are retained privately before cursor

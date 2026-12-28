@@ -88,6 +88,23 @@ Use `--help` on a command for options. `wait` returns the next new incoming mess
 
 **History scope:** WeChat's server returned only about the last 24 hours of messages in testing, even when given an older sync cursor. Messages that arrive while nothing is synchronizing for longer than that cannot be fetched later, so install the background service to keep a complete archive. `history` reads only this CLI's archive. Phone migration/backup and official desktop database import are not implemented.
 
+## Mini programs
+
+```sh
+./bin/wechat miniprogram search --query 咖啡
+./bin/wechat miniprogram recent
+./bin/wechat miniprogram info --app wx0123456789abcdef
+./bin/wechat miniprogram open --app wx0123456789abcdef
+./bin/wechat miniprogram fetch --app wx0123456789abcdef --output ./code
+./bin/wechat miniprogram login --app wx0123456789abcdef
+```
+
+`open` sends a card to File Transfer (or `--to ID`) to tap on your phone; `--page` opens a specific page. The CLI cannot display or run a mini program itself.
+
+To use one from a script, call its server directly: `fetch` unpacks the released code so you can see which requests it makes, `info` lists the servers it may call, and `login` prints the code that `wx.login` would return. **Treat that code like a password.** It works once, expires quickly, and signs its holder in to that mini program as you. Each program's server API is different and private to its developer. WeChat Pay is not implemented.
+
+These commands use undocumented requests and may stop working. `search`, `recent` and `info` accept `--json`.
+
 ## Background service
 
 ```sh
