@@ -42,7 +42,7 @@ function route(view, openType) {
   if (view.ready) setTimeout(() => view.routed?.(), 50);
 }
 function show(view) {
-  for (const v of views.values()) v.frame.style.visibility = v === view ? "visible" : "hidden";
+  for (const v of views.values()) for (const f of [v.frame, v.web?.frame]) if (f) f.style.visibility = v === view ? "visible" : "hidden";
   bars(view.path, view.window);
 }
 function bars(path, w) {
@@ -53,7 +53,7 @@ function bars(path, w) {
   $("back").hidden = stack.length < 2;
   $("tabs").hidden = !app.config.tabBar || app.config.tabBar.custom || !isTab(path);
 }
-function close(view) { views.delete(view.id); view.frame.remove(); if (hidden.get(view.path) === view) hidden.delete(view.path); }
+function close(view) { views.delete(view.id); view.frame.remove(); view.web?.frame.remove(); if (hidden.get(view.path) === view) hidden.delete(view.path); }
 
 let toastTimer, asking = Promise.resolve();
 function toast(text, duration) { clearTimeout(toastTimer); $("toast").textContent = text; $("toast").hidden = !text; if (duration) toastTimer = setTimeout(() => $("toast").hidden = true, duration); }
@@ -111,6 +111,29 @@ const native = {
     setTimeout(() => say("onKeyboardShow"));
     return {inputId: id};
   },
+  // A <web-view> fills its page. The page inside it reaches the program through webInvoke.
+  insertHTMLWebView(a, view) {
+    const frame = document.createElement("iframe");
+    frame.sandbox = "allow-scripts allow-same-origin allow-forms allow-modals";
+    frame.onload = () => { if (view.web?.src) view.port.postMessage({kind: "event", name: "onWebviewFinishLoad", view: 0, data: {htmlId: a.htmlId, src: view.web.src}}); };
+    view.web?.frame.remove();
+    view.web = {frame, id: a.htmlId};
+    $("pages").append(frame); show(current());
+    if (a.src) native.updateHTMLWebView(a, view);
+    return {};
+  },
+  async updateHTMLWebView(a, view) {
+    const web = view.web;
+    if (!a.src || !web || web.id !== a.htmlId) return {};
+    try {
+      const {url} = await api("webview", {url: a.src});
+      web.src = a.src;
+      view.port.postMessage({kind: "event", name: "onWebviewStartLoad", view: 0, data: {htmlId: a.htmlId, src: a.src, isMainFrame: true}});
+      web.frame.src = url;
+    } catch (e) { tell(service, "onWebInvokeAppService", {name: "error", arg: {url: a.src}}, view.id); throw e; }
+    return {};
+  },
+  removeHTMLWebView(a, view) { if (view.web?.id === a.htmlId) { view.web.frame.remove(); view.web = null; } return {}; },
   hideKeyboard() { typing?.done(); return {}; },
   setKeyboardValue(a) { if (typing && typing.id === Number(a.inputId)) { typing.field.value = a.value ?? ""; if (a.cursor >= 0) typing.field.setSelectionRange(a.cursor, a.cursor); } return {}; },
   updateInput(a) { return a.value === undefined ? {} : native.setKeyboardValue(a); },
@@ -183,7 +206,25 @@ function fromService({data: m}) {
 }
 const parse = data => { if (typeof data !== "string") return data; try { return JSON.parse(data); } catch { return data; } };
 
+// Calls from the page in a <web-view>, through WeChat's JS-SDK.
+const webCalls = new Set(["navigateTo", "navigateBack", "redirectTo", "reLaunch", "switchTab", "postMessage"]);
+function webInvoke(e, view) {
+  const {id, name, args, title} = e.data.webview;
+  if (title !== undefined) { if (title) native.setNavigationBarTitle({title: String(title)}, view); return; }
+  const ok = name === "invokeMiniProgramAPI" && webCalls.has(args?.name);
+  log((ok ? "web page " : "unsupported web page call ") + (args?.name || name));
+  if (ok) tell(service, "onWebInvokeAppService", {name: args.name, arg: args.arg ?? {}}, view.id);
+  e.source.postMessage({webview: {id, result: {errMsg: name + (ok ? ":ok" : ":fail not supported"), err_msg: name + (ok ? ":ok" : ":fail not supported")}}}, e.origin);
+}
+const webOrigin = new RegExp(`^http://web[a-z0-9]+\\.localhost:${location.port}$`);
+
 addEventListener("message", e => {
+  if (e.data?.webview) {
+    // The frame may have moved on to a site that is not ours to trust.
+    const view = [...views.values()].find(v => v.web?.frame.contentWindow === e.source);
+    if (view && webOrigin.test(e.origin)) webInvoke(e, view);
+    return;
+  }
   if (e.data === "service" && e.source === $("service")?.contentWindow) {
     const channel = new MessageChannel();
     service = channel.port1; service.onmessage = fromService;

@@ -37,7 +37,9 @@ type MiniProgram struct {
 	PackageMD5  string `json:"package_md5,omitempty"`
 	// RequestDomains are the servers the program may call.
 	RequestDomains []string `json:"request_domains,omitempty"`
-	LastUsed       uint32   `json:"last_used,omitempty"`
+	// WebDomains are the sites it may show in a <web-view>.
+	WebDomains []string `json:"web_domains,omitempty"`
+	LastUsed   uint32   `json:"last_used,omitempty"`
 }
 type MiniProgramPage struct {
 	Programs []MiniProgram
@@ -231,12 +233,12 @@ func decodeMiniProgramInfo(response []byte) (MiniProgram, error) {
 		case "WxaAppInfo":
 			var info struct {
 				Appid   string
-				Network struct{ RequestDomain []string }
+				Network struct{ RequestDomain, BizDomain []string }
 			}
 			if json.Unmarshal(value, &info) != nil {
 				return result, errors.New("unreadable mini program information")
 			}
-			result.AppID, result.RequestDomains = info.Appid, info.Network.RequestDomain
+			result.AppID, result.RequestDomains, result.WebDomains = info.Appid, info.Network.RequestDomain, info.Network.BizDomain
 		case "WxaAppVersionInfo":
 			var version struct {
 				AppVersion uint32
