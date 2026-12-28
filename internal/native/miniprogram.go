@@ -313,44 +313,31 @@ func (s *Session) MiniProgramPackageURL(ctx context.Context, a *Account, program
 	return string(url), err
 }
 
-// MiniProgramLibrary is WeChat's own JavaScript that every program runs on.
-type MiniProgramLibrary struct {
-	URL, MD5 string
-	Version  uint32
-}
-
-// MiniProgramLaunch opens the program as WeChat does and returns the library.
-func (s *Session) MiniProgramLaunch(ctx context.Context, a *Account, program MiniProgram) (MiniProgramLibrary, error) {
+// MiniProgramLaunch opens the program as WeChat does. It returns the address and
+// MD5 of WeChat's own JavaScript, which every program runs on.
+func (s *Session) MiniProgramLaunch(ctx context.Context, a *Account, program MiniProgram) (string, string, error) {
 	response, err := s.miniProgramRequest(ctx, a, 1122, pb(2, []byte(program.AppID)),
 		pb(3, message(pv(1, 0), pv(2, uint64(program.Version)), pv(3, miniProgramScene))), pv(4, 1))
 	if err != nil {
-		return MiniProgramLibrary{}, err
+		return "", "", err
 	}
 	return decodeMiniProgramLibrary(response)
 }
 
-func decodeMiniProgramLibrary(response []byte) (MiniProgramLibrary, error) {
-	var result MiniProgramLibrary
+func decodeMiniProgramLibrary(response []byte) (string, string, error) {
 	update, err := optionalBytes(response, 5)
 	if err != nil {
-		return result, err
+		return "", "", err
 	}
 	url, err := optionalBytes(update, 2)
 	if err != nil {
-		return result, err
+		return "", "", err
 	}
 	sum, err := optionalBytes(update, 3)
-	if err != nil {
-		return result, err
+	if err == nil && (len(url) == 0 || len(sum) == 0) {
+		err = errors.New("WeChat returned no base library")
 	}
-	version, err := optionalInt(update, 4)
-	if err != nil {
-		return result, err
-	}
-	if len(url) == 0 || len(sum) == 0 {
-		return result, errors.New("WeChat returned no base library")
-	}
-	return MiniProgramLibrary{string(url), string(sum), uint32(version)}, nil
+	return string(url), string(sum), err
 }
 
 func miniProgramCard(program MiniProgram, path string) (string, error) {

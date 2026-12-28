@@ -104,6 +104,17 @@ func openWebURL(uri string) tea.Msg {
 	if !ok {
 		return chatLinkResult{Err: errors.New("only HTTP and HTTPS links can be opened")}
 	}
+	if err := openBrowser(uri); errors.Is(err, errNoDisplay) {
+		return chatLinkResult{Notice: "No browser on this host. Ctrl+click the displayed URL to open it locally."}
+	} else if err != nil {
+		return chatLinkResult{Err: err}
+	}
+	return chatLinkResult{Notice: "Opened link in the default browser"}
+}
+
+var errNoDisplay = errors.New("no browser on this host")
+
+func openBrowser(uri string) error {
 	var command *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -112,16 +123,16 @@ func openWebURL(uri string) tea.Msg {
 		command = exec.Command("rundll32", "url.dll,FileProtocolHandler", uri)
 	default:
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			return chatLinkResult{Notice: "No browser on this host. Ctrl+click the displayed URL to open it locally."}
+			return errNoDisplay
 		}
 		command = exec.Command("xdg-open", uri)
 	}
 	// The user's explicitly opened browser outlives the terminal client.
 	if err := command.Start(); err != nil {
-		return chatLinkResult{Err: err}
+		return err
 	}
 	go command.Wait()
-	return chatLinkResult{Notice: "Opened link in the default browser"}
+	return nil
 }
 
 type replyBackend interface {

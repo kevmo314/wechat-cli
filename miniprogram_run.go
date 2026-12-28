@@ -2,32 +2,33 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/md5"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/gofrs/flock"
 	"github.com/kevmo314/wechat-cli/internal/native"
 )
 
@@ -48,7 +49,6 @@ type miniProgramHost struct {
 	app, library map[string][]byte
 	config       map[string]any
 	system       map[string]any
-	query        string
 	location     map[string]float64
 	// The program has its own origin, so the browser keeps it out of the shell.
 	origin, appOrigin string
@@ -63,7 +63,7 @@ func runMiniProgram(ctx context.Context, s nativeStore, args []string) error {
 	app := f.String("app", "", "AppID or username")
 	page := f.String("page", "", "page path inside the mini program")
 	location := f.String("location", "", "LAT,LNG to report to the program (GCJ-02); not shared by default")
-	jarPath := f.String("jar", "", "file that keeps programs' saved data and sign-ins, like a cookie jar (default: in the profile)")
+	jarPath := f.String("jar", filepath.Join(s.dir, "miniprograms.json"), "file that keeps programs' saved data and sign-ins, like a cookie jar")
 	noLogin := f.Bool("no-login", false, "do not let the program sign in as you")
 	noOpen := f.Bool("no-open", false, "print the address without opening a browser")
 	if err := parse(f, args); err != nil {
@@ -76,9 +76,6 @@ func runMiniProgram(ctx context.Context, s nativeStore, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *jarPath == "" {
-		*jarPath = filepath.Join(s.dir, "miniprograms.json")
-	}
 	jar, err := openMiniProgramJar(*jarPath)
 	if err != nil {
 		return err
@@ -89,14 +86,13 @@ func runMiniProgram(ctx context.Context, s nativeStore, args []string) error {
 	}
 	cache = filepath.Join(cache, "wechat-cli", "miniprograms")
 	var program native.MiniProgram
-	var library native.MiniProgramLibrary
-	var address string
+	var address, libraryAddress, libraryMD5 string
 	err = withNativeSession(ctx, s, func(session *native.Session, account *native.Account) error {
 		var err error
 		if program, err = session.MiniProgramInfo(ctx, account, *app); err != nil {
 			return err
 		}
-		if library, err = session.MiniProgramLaunch(ctx, account, program); err != nil {
+		if libraryAddress, libraryMD5, err = session.MiniProgramLaunch(ctx, account, program); err != nil {
 			return err
 		}
 		address, err = session.MiniProgramPackageURL(ctx, account, program)
@@ -109,18 +105,17 @@ func runMiniProgram(ctx context.Context, s nativeStore, args []string) error {
 	if h.app, err = loadMiniProgramPackage(ctx, cache, address, program.PackageMD5); err != nil {
 		return err
 	}
-	if h.library, err = loadMiniProgramPackage(ctx, cache, library.URL, library.MD5); err != nil {
+	if h.library, err = loadMiniProgramPackage(ctx, cache, libraryAddress, libraryMD5); err != nil {
 		return fmt.Errorf("base library: %w", err)
 	}
-	signIn := func(ctx context.Context) (code string, err error) {
-		err = withNativeSession(ctx, s, func(session *native.Session, account *native.Account) error {
-			code, err = session.MiniProgramLogin(ctx, account, program.AppID)
-			return err
-		})
-		return code, err
-	}
 	if !*noLogin {
-		h.login = signIn
+		h.login = func(ctx context.Context) (code string, err error) {
+			err = withNativeSession(ctx, s, func(session *native.Session, account *native.Account) error {
+				code, err = session.MiniProgramLogin(ctx, account, program.AppID)
+				return err
+			})
+			return code, err
+		}
 	}
 	if err = h.configure(*page); err != nil {
 		return err
@@ -165,22 +160,6 @@ func parseMiniProgramLocation(value string) (map[string]float64, error) {
 	return map[string]float64{"latitude": lat, "longitude": lng}, nil
 }
 
-func openBrowser(address string) error {
-	name, args := "xdg-open", []string{address}
-	switch runtime.GOOS {
-	case "darwin":
-		name = "open"
-	case "windows":
-		name, args = "rundll32", []string{"url.dll,FileProtocolHandler", address}
-	}
-	command := exec.Command(name, args...)
-	if err := command.Start(); err != nil {
-		return err
-	}
-	go func() { _ = command.Wait() }()
-	return nil
-}
-
 // loadMiniProgramPackage keeps packages by checksum, so each is fetched once.
 func loadMiniProgramPackage(ctx context.Context, cache, address, checksum string) (map[string][]byte, error) {
 	if raw, err := hex.DecodeString(checksum); err != nil || len(raw) != md5.Size {
@@ -199,15 +178,79 @@ func loadMiniProgramPackage(ctx context.Context, cache, address, checksum string
 			return nil, err
 		}
 	}
-	files, err := native.ReadMiniProgramPackage(data)
+	return native.ReadMiniProgramPackage(data)
+}
+
+// miniProgramJar is the path of one JSON file with a section for each AppID, as
+// a cookie jar has for each domain. It holds what programs save on a phone,
+// including their own sign-ins, but never the WeChat session.
+type miniProgramJar string
+
+func openMiniProgramJar(path string) (miniProgramJar, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	// Write through a link, so that saving does not replace it.
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	jar := miniProgramJar(path)
+	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return jar, err
+	}
+	_, err = jar.read()
+	return jar, err
+}
+
+func (j miniProgramJar) read() (map[string]map[string]json.RawMessage, error) {
+	programs := map[string]map[string]json.RawMessage{}
+	data, err := os.ReadFile(string(j))
+	if errors.Is(err, os.ErrNotExist) {
+		return programs, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	result := make(map[string][]byte, len(files))
-	for _, file := range files {
-		result[strings.TrimPrefix(file.Name, "/")] = file.Data
+	if err = json.Unmarshal(data, &programs); err != nil || programs == nil {
+		return nil, fmt.Errorf("%s is not a mini program jar", j)
 	}
-	return result, nil
+	for app := range programs {
+		if !native.IsMiniProgramAppID(app) {
+			return nil, fmt.Errorf("%s is not a mini program jar", j)
+		}
+	}
+	return programs, nil
+}
+
+// set saves one value, or removes it when value is empty or null. It rereads
+// the file under a lock, so programs running at once keep each other's data.
+func (j miniProgramJar) set(app, key string, value json.RawMessage) error {
+	lock := flock.New(string(j) + ".lock")
+	if err := lock.Lock(); err != nil {
+		return err
+	}
+	defer lock.Close()
+	programs, err := j.read()
+	if err != nil {
+		return err
+	}
+	if len(value) == 0 || string(value) == "null" {
+		delete(programs[app], key)
+	} else {
+		if programs[app] == nil {
+			programs[app] = map[string]json.RawMessage{}
+		}
+		programs[app][key] = value
+	}
+	size := 0
+	for name, saved := range programs[app] {
+		size += len(name) + len(saved)
+	}
+	if size > maxMiniProgramStorage {
+		return errors.New("mini program storage is full")
+	}
+	return nativeStore{filepath.Dir(string(j))}.save(filepath.Base(string(j)), programs)
 }
 
 func (h *miniProgramHost) configure(page string) error {
@@ -218,15 +261,11 @@ func (h *miniProgramHost) configure(page string) error {
 		return errors.New("this mini program's package layout is not supported")
 	}
 	entry, _ := h.config["entryPagePath"].(string)
-	if page != "" {
-		entry, h.query, _ = strings.Cut(strings.TrimPrefix(page, "/"), "?")
-	}
-	entry = strings.TrimSuffix(entry, ".html")
+	entry, search, _ := strings.Cut(strings.TrimPrefix(cmp.Or(page, entry), "/"), "?")
+	values, _ := url.ParseQuery(search)
 	query := map[string]string{}
-	if values, err := url.ParseQuery(h.query); err == nil {
-		for key := range values {
-			query[key] = values.Get(key)
-		}
+	for key := range values {
+		query[key] = values.Get(key)
 	}
 	insets := map[string]any{"left": 0, "right": 390, "top": 47, "bottom": 810, "width": 390, "height": 763}
 	h.system = map[string]any{
@@ -235,7 +274,7 @@ func (h *miniProgramHost) configure(page string) error {
 		"fontSizeSetting": 16, "benchmarkLevel": 30, "theme": "light", "deviceOrientation": "portrait", "safeArea": insets,
 		"locationEnabled": h.location != nil, "wifiEnabled": true, "bluetoothEnabled": false, "locationAuthorized": h.location != nil, "host": map[string]any{"env": "WeChat", "appId": ""},
 	}
-	launch := map[string]any{"path": entry, "query": query, "scene": 1001, "mode": "default", "referrerInfo": map[string]any{}, "apiCategory": "default"}
+	launch := map[string]any{"path": strings.TrimSuffix(entry, ".html"), "query": query, "scene": 1001, "mode": "default", "referrerInfo": map[string]any{}, "apiCategory": "default"}
 	maps.Copy(h.config, h.system)
 	maps.Copy(h.config, map[string]any{
 		"appLaunchInfo": launch, "appType": 0, "debug": false, "envVersion": "release", "clientVersion": 0x28003758, "convertRpxToVw": true,
@@ -286,12 +325,7 @@ func (h *miniProgramHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *miniProgramHost) write(w http.ResponseWriter, name string, data []byte) {
-	kinds := map[string]string{".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp", ".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2"}
-	kind := kinds[strings.ToLower(path.Ext(name))]
-	if kind == "" {
-		kind = "application/octet-stream"
-	}
-	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Type", cmp.Or(mime.TypeByExtension(path.Ext(name)), "application/octet-stream"))
 	_, _ = w.Write(data)
 }
 
@@ -302,58 +336,44 @@ func (h *miniProgramHost) serveAsset(w http.ResponseWriter, r *http.Request, nam
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-same-origin; default-src 'none'; script-src "+base+" 'unsafe-inline' 'unsafe-eval'; frame-src 'none'; connect-src "+base+
 		"; style-src 'unsafe-inline'; img-src "+base+" https: data: blob:; media-src https:; font-src https: data:; base-uri "+base+"; form-action 'none'; frame-ancestors "+h.origin+" "+h.appOrigin)
 	var data []byte
+	folder, file, _ := strings.Cut(name, "/")
 	switch {
 	case name == "config.js":
 		config, _ := json.Marshal(h.config)
 		system, _ := json.Marshal(h.system)
 		data = fmt.Appendf(nil, "self.__wxConfig=%s;self.__systemInfo=%s;", config, system)
 	case name == "view.html":
-		page, ok := h.page(base, r.URL.Query().Get("page"))
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		data = page
+		data = h.page(r.URL.Query().Get("page"))
 	case name == "bridge.js" || name == "view.js" || name == "service.js" || name == "service.html":
 		data, _ = miniProgramWeb.ReadFile("web/miniprogram/" + name)
-	default:
-		var ok bool
-		if file, found := strings.CutPrefix(name, "lib/"); found {
-			data, ok = h.library[file]
-		} else if file, found := strings.CutPrefix(name, "app/"); found {
-			data, ok = h.app[file]
-		}
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
+	case folder == "lib":
+		data = h.library[file]
+	case folder == "app":
+		data = h.app[file]
+	}
+	if data == nil {
+		http.NotFound(w, r)
+		return
 	}
 	h.write(w, name, data)
 }
 
 // page builds one screen: our bridge, WeChat's library, the program's
 // templates, then the code that starts this page.
-func (h *miniProgramHost) page(base, name string) ([]byte, bool) {
-	start, ok := h.app[name+".html"]
-	if !ok {
-		return nil, false
+func (h *miniProgramHost) page(name string) []byte {
+	start := h.app[name+".html"]
+	if start == nil {
+		return nil
 	}
 	frame := h.app["page-frame.html"]
-	if i := bytes.Index(frame, []byte("<head>")); i >= 0 {
-		frame = frame[i+len("<head>"):]
+	if _, rest, ok := bytes.Cut(frame, []byte("<head>")); ok {
+		frame = rest
 	}
 	// The package's own policy is written for WeChat's origin; ours replaces it.
 	frame = bytes.Replace(frame, []byte(`http-equiv="Content-Security-Policy"`), []byte(`name="original-policy"`), 1)
-	var out bytes.Buffer
-	fmt.Fprintf(&out, `<!DOCTYPE html><html lang="zh-CN"><head><style>::-webkit-scrollbar{display:none}</style><base href="%sapp/%s"><script src="%sconfig.js"></script><script src="%sbridge.js"></script><script src="%sview.js"></script><script src="%slib/WAWebview.js"></script>`, base, name, base, base, base, base)
-	body, tail, found := bytes.Cut(frame, []byte("</body>"))
-	out.Write(body)
-	out.Write(start)
-	if found {
-		out.WriteString("</body>")
-		out.Write(tail)
-	}
-	return out.Bytes(), true
+	body, tail, _ := bytes.Cut(frame, []byte("</body>"))
+	head := `<!DOCTYPE html><html lang="zh-CN"><head><style>::-webkit-scrollbar{display:none}</style><script src="config.js"></script><script src="bridge.js"></script><script src="view.js"></script><script src="lib/WAWebview.js"></script><base href="app/` + name + `">`
+	return slices.Concat([]byte(head), body, start, tail)
 }
 
 func (h *miniProgramHost) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
@@ -371,11 +391,7 @@ func (h *miniProgramHost) serveAPI(w http.ResponseWriter, r *http.Request, name 
 		if saved, err = h.jar.read(); err != nil {
 			break
 		}
-		storage := saved[h.program.AppID]
-		if storage == nil {
-			storage = map[string]json.RawMessage{}
-		}
-		result = map[string]any{"name": h.program.Name, "version": h.program.Version, "config": h.config, "base": h.appOrigin + "/" + h.asset + "/", "storage": storage, "launchQuery": h.query, "location": h.location, "login": h.login != nil}
+		result = map[string]any{"name": h.program.Name, "version": h.program.Version, "config": h.config, "base": h.appOrigin + "/" + h.asset + "/", "storage": saved[h.program.AppID], "location": h.location, "login": h.login != nil}
 	case "login":
 		if h.login == nil {
 			err = errors.New("sign-in is turned off")
@@ -412,8 +428,8 @@ func (h *miniProgramHost) serveAPI(w http.ResponseWriter, r *http.Request, name 
 type miniProgramCall struct {
 	URL, Method string
 	Header      map[string]any
-	Data        any
-	Buffers     []struct{ Key, Base64 string }
+	Text        string
+	Bytes       []byte
 	Timeout     int
 }
 type miniProgramReply struct {
@@ -425,7 +441,7 @@ type miniProgramReply struct {
 
 // allowedMiniProgramURL applies the server list the program registered.
 func allowedMiniProgramURL(target *url.URL, domains []string) bool {
-	if target.Scheme != "https" || target.User != nil {
+	if target.Scheme != "https" || target.Host == "" || target.User != nil {
 		return false
 	}
 	for _, domain := range domains {
@@ -461,42 +477,27 @@ func miniProgramClient(domains []string) *http.Client {
 
 func (h *miniProgramHost) request(ctx context.Context, call miniProgramCall) (miniProgramReply, error) {
 	var reply miniProgramReply
-	target, err := url.Parse(call.URL)
-	if err != nil || !allowedMiniProgramURL(target, h.program.RequestDomains) {
-		return reply, errors.New("url not in domain list")
-	}
-	var body io.Reader
-	for _, buffer := range call.Buffers {
-		if buffer.Key == "data" {
-			data, err := base64.StdEncoding.DecodeString(buffer.Base64)
-			if err != nil {
-				return reply, errors.New("unreadable request body")
-			}
-			body = bytes.NewReader(data)
-		}
-	}
-	if text, ok := call.Data.(string); ok && body == nil && text != "" {
-		body = strings.NewReader(text)
-	}
-	method := strings.ToUpper(call.Method)
-	if method == "" {
-		method = http.MethodGet
-	}
 	timeout := time.Minute
 	if call.Timeout > 0 && call.Timeout < 60000 {
 		timeout = time.Duration(call.Timeout) * time.Millisecond
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, method, target.String(), body)
+	body := cmp.Or(call.Text, string(call.Bytes))
+	request, err := http.NewRequestWithContext(ctx, strings.ToUpper(call.Method), call.URL, strings.NewReader(body))
 	if err != nil {
 		return reply, errors.New("invalid request")
+	}
+	if !allowedMiniProgramURL(request.URL, h.program.RequestDomains) {
+		return reply, errors.New("url not in domain list")
 	}
 	for key, value := range call.Header {
 		switch http.CanonicalHeaderKey(key) {
 		case "Host", "Referer", "User-Agent", "Accept-Encoding", "Content-Length", "Connection", "Transfer-Encoding":
 		default:
-			request.Header.Set(key, fmt.Sprint(value))
+			if value != nil {
+				request.Header.Set(key, fmt.Sprint(value))
+			}
 		}
 	}
 	request.Header.Set("User-Agent", miniProgramAgent)

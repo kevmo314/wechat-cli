@@ -46,8 +46,8 @@ func testMiniProgramHost(t *testing.T) *miniProgramHost {
 	return h
 }
 
-func (h *miniProgramHost) call(method, address string, header map[string]string, body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, address, strings.NewReader(body))
+func (h *miniProgramHost) call(method, address string, header map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, address, nil)
 	for key, value := range header {
 		r.Header.Set(key, value)
 	}
@@ -59,7 +59,7 @@ func (h *miniProgramHost) call(method, address string, header map[string]string,
 func TestMiniProgramAPINeedsTheShell(t *testing.T) {
 	h := testMiniProgramHost(t)
 	good := map[string]string{"X-Token": h.token, "Origin": h.origin}
-	if w := h.call("POST", h.origin+"/api/login", good, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"code"`) {
+	if w := h.call("POST", h.origin+"/api/login", good); w.Code != 200 || !strings.Contains(w.Body.String(), `"code"`) {
 		t.Fatalf("shell was refused: %d %s", w.Code, w.Body)
 	}
 	for name, try := range map[string]struct {
@@ -77,12 +77,12 @@ func TestMiniProgramAPINeedsTheShell(t *testing.T) {
 		"asset on shell": {"GET", h.origin + "/" + h.asset + "/app/app-service.js", nil, 404},
 		"no asset key":   {"GET", h.appOrigin + "/app/app-service.js", nil, 404},
 	} {
-		if w := h.call(try.method, try.address, try.header, ""); w.Code != try.want {
+		if w := h.call(try.method, try.address, try.header); w.Code != try.want {
 			t.Errorf("%s: got %d, want %d", name, w.Code, try.want)
 		}
 	}
 	h.login = nil
-	if w := h.call("POST", h.origin+"/api/login", good, ""); w.Code == 200 {
+	if w := h.call("POST", h.origin+"/api/login", good); w.Code == 200 {
 		t.Error("signed in while sign-in was off")
 	}
 }
@@ -90,9 +90,9 @@ func TestMiniProgramAPINeedsTheShell(t *testing.T) {
 func TestMiniProgramPage(t *testing.T) {
 	h := testMiniProgramHost(t)
 	base := h.appOrigin + "/" + h.asset + "/"
-	w := h.call("GET", base+"view.html?page=pages/a&id=1", nil, "")
+	w := h.call("GET", base+"view.html?page=pages/a&id=1", nil)
 	body, last := w.Body.String(), -1
-	for _, part := range []string{"config.js", "bridge.js", "view.js", "lib/WAWebview.js", "templates", "<script>start</script>", "</body>"} {
+	for _, part := range []string{"config.js", "bridge.js", "view.js", "lib/WAWebview.js", "templates", "<script>start</script>"} {
 		i := strings.Index(body, part)
 		if i <= last {
 			t.Fatalf("%q is missing or out of order in %s", part, body)
@@ -109,7 +109,7 @@ func TestMiniProgramPage(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"view.html?page=pages/missing", "app/missing", "lib/../app/app-service.js", "shell.js"} {
-		if w := h.call("GET", base+name, nil, ""); w.Code == 200 {
+		if w := h.call("GET", base+name, nil); w.Code == 200 {
 			t.Errorf("served %s", name)
 		}
 	}
@@ -130,7 +130,7 @@ func TestMiniProgramJar(t *testing.T) {
 	for _, app := range []string{testMiniProgram, otherMiniProgram} {
 		for _, key := range []string{"a", "b", "c", "d", "e"} {
 			group.Go(func() {
-				if err := (miniProgramJar{path}).set(app, key, json.RawMessage(`{"data":"`+app+`"}`)); err != nil {
+				if err := jar.set(app, key, json.RawMessage(`{"data":"`+app+`"}`)); err != nil {
 					t.Error(err)
 				}
 			})
@@ -145,13 +145,16 @@ func TestMiniProgramJar(t *testing.T) {
 		t.Fatalf("saved %v, %v", saved, err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || (os.PathSeparator == '/' && info.Mode().Perm() != 0600) {
-		t.Fatalf("mode %v, %v", info.Mode(), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.PathSeparator == '/' && info.Mode().Perm() != 0600 {
+		t.Fatalf("mode %v", info.Mode())
 	}
 	if err = jar.set(testMiniProgram, "big", json.RawMessage(`"`+strings.Repeat("x", maxMiniProgramStorage)+`"`)); err == nil {
 		t.Error("stored more than the limit")
 	}
-	for _, text := range []string{`{"name":"x"}`, `{"package":{"a":1}}`, `[]`, `no`} {
+	for _, text := range []string{`{"name":"x"}`, `{"package":{"a":1}}`, `[]`, `null`, `no`} {
 		other := filepath.Join(t.TempDir(), "other.json")
 		if err = os.WriteFile(other, []byte(text), 0600); err != nil {
 			t.Fatal(err)
@@ -169,14 +172,14 @@ func TestMiniProgramStartSendsOnlyItsOwnSection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w := h.call("POST", h.origin+"/api/start", map[string]string{"X-Token": h.token, "Origin": h.origin}, "")
+	w := h.call("POST", h.origin+"/api/start", map[string]string{"X-Token": h.token, "Origin": h.origin})
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"key":"`+testMiniProgram+`"`) || strings.Contains(body, otherMiniProgram) {
 		t.Fatalf("%d %s", w.Code, body)
 	}
 }
 
 func TestAllowedMiniProgramURL(t *testing.T) {
-	domains := []string{"https://api.example.com", "plain.example.com", "https://port.example.com:8443", "http://", "http://insecure.example.com"}
+	domains := []string{"https://api.example.com", "plain.example.com", "https://port.example.com:8443", "https://", "http://insecure.example.com"}
 	for address, want := range map[string]bool{
 		"https://api.example.com/x":          true,
 		"https://API.example.com:443/x":      true,
@@ -214,16 +217,14 @@ func TestMiniProgramRequest(t *testing.T) {
 	defer server.Close()
 	h := testMiniProgramHost(t)
 	h.program.RequestDomains = []string{server.URL}
-	call := miniProgramCall{URL: server.URL + "/", Method: "post", Data: "text", Header: map[string]any{"referer": "https://forged.example", "x-app": 5}}
+	call := miniProgramCall{URL: server.URL + "/", Method: "post", Text: "text", Header: map[string]any{"referer": "https://forged.example", "x-app": 5}}
 
 	// The real client refuses this machine, even for a listed name.
 	h.client = miniProgramClient(h.program.RequestDomains)
 	if _, err := h.request(t.Context(), call); err == nil || !strings.Contains(err.Error(), "private address refused") {
 		t.Fatalf("reached a private address: %v", err)
 	}
-	redirects := h.client.CheckRedirect
-	h.client = server.Client()
-	h.client.CheckRedirect = redirects
+	h.client.Transport = server.Client().Transport
 	reply, err := h.request(t.Context(), call)
 	if err != nil {
 		t.Fatal(err)

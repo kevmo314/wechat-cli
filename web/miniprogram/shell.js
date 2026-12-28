@@ -17,7 +17,7 @@ let saving = Promise.resolve(); // one at a time, so the last write wins
 
 const tell = (port, name, data, view) => port.postMessage({kind: "event", name, data, view});
 const current = () => stack.at(-1);
-const clean = url => { const [path, query = ""] = String(url).replace(/^\//, "").split("?"); return {path: path.replace(/\.html$/, ""), query: Object.fromEntries(new URLSearchParams(query)), raw: query}; };
+const clean = url => { const [, path, query] = String(url).match(/^\/?([^?]*)\??(.*)$/s); return {path: path.replace(/\.html$/, ""), query: Object.fromEntries(new URLSearchParams(query)), raw: query}; };
 const isTab = path => (app.config.tabBar?.list || []).some(t => t.pagePath.replace(/\.html$/, "") === path);
 
 function open(url, openType) {
@@ -50,12 +50,30 @@ function show(view) {
   $("back").hidden = stack.length < 2;
   $("tabs").hidden = !app.config.tabBar || app.config.tabBar.custom || !isTab(view.path);
 }
-function close(view) { views.delete(view.id); view.frame.remove(); }
+function close(view) { views.delete(view.id); view.frame.remove(); if (hidden.get(view.path) === view) hidden.delete(view.path); }
 
-const go = {
+let toastTimer, asking = Promise.resolve();
+function toast(text, duration) { clearTimeout(toastTimer); $("toast").textContent = text; $("toast").hidden = !text; if (duration) toastTimer = setTimeout(() => $("toast").hidden = true, duration); }
+// One dialog at a time, so a program cannot replace an open question.
+function ask({title, text, buttons, input}) {
+  return asking = asking.then(() => new Promise(resolve => {
+    const d = $("modal"), form = d.querySelector("form"), field = d.querySelector("input");
+    d.querySelector("h2").textContent = title || ""; d.querySelector("p").textContent = text || "";
+    field.hidden = input === undefined; field.value = input || "";
+    form.replaceChildren(...buttons.map((label, i) => { const b = document.createElement("button"); b.textContent = label; b.value = i; return b; }));
+    d.returnValue = ""; d.onclose = () => resolve({index: d.returnValue === "" ? -1 : Number(d.returnValue), value: field.value});
+    d.showModal();
+  }));
+}
+
+let typing = null, nextInput = 1;
+const kept = new Map(), unsupported = new Set();
+const quiet = /^(report|adDataReport|private_|traceEvent|logger|log$|setWebviewPreload|preload|notify|updatePerf|onPage|webVitals|initReady|initRenderDone|operateWXData|operateRealtimeData|updateTranslate|getGlobal|setGlobal|removeGlobal|noticePerf|sendReady)/i;
+const native = {
+  __proto__: null,
   navigateTo(a) { const v = open(a.url, "navigateTo"); stack.push(v); show(v); return {webviewId: v.id}; },
-  redirectTo(a) { const old = stack.pop(), v = open(a.url, "redirectTo"); stack.push(v); if (old) close(old); show(v); return {}; },
-  reLaunch(a) { const old = [...views.values()]; stack = []; hidden.clear(); const v = open(a.url, "reLaunch"); stack = [v]; old.forEach(close); if (isTab(v.path)) hidden.set(v.path, v); show(v); return {}; },
+  redirectTo(a) { const v = open(a.url, "redirectTo"), old = stack.pop(); stack.push(v); if (old) close(old); show(v); return {}; },
+  reLaunch(a) { const old = [...views.values()], v = open(a.url, "reLaunch"); old.forEach(close); stack = [v]; if (isTab(v.path)) hidden.set(v.path, v); show(v); return {}; },
   switchTab(a) {
     const {path} = clean(a.url);
     if (!isTab(path)) throw Error("can not switch to no-tabBar page");
@@ -69,26 +87,9 @@ const go = {
     const n = Math.min(Math.max(1, a.delta || 1), stack.length - 1), old = stack.splice(stack.length - n);
     route(current(), "navigateBack"); old.forEach(close); return {};
   },
-};
-
-let toastTimer;
-function toast(text, duration) { clearTimeout(toastTimer); $("toast").textContent = text; $("toast").hidden = !text; if (duration) toastTimer = setTimeout(() => $("toast").hidden = true, duration); }
-function ask({title, text, buttons, input}) {
-  return new Promise(resolve => {
-    const d = $("modal"), form = d.querySelector("form"), field = d.querySelector("input");
-    d.querySelector("h2").textContent = title || ""; d.querySelector("p").textContent = text || "";
-    field.hidden = input === undefined; field.value = input || "";
-    form.replaceChildren(...buttons.map((label, i) => { const b = document.createElement("button"); b.textContent = label; b.value = i; return b; }));
-    d.returnValue = ""; d.onclose = () => resolve({index: d.returnValue === "" ? -1 : Number(d.returnValue), value: field.value});
-    d.showModal();
-  });
-}
-
-// WeChat draws the focused text field natively, over the page.
-let typing = null, nextInput = 1;
-const keyboard = {
+  // WeChat draws the focused text field natively, over the page.
   showKeyboard(a, view) {
-    keyboard.hideKeyboard();
+    native.hideKeyboard();
     const area = a.type === "textarea", field = document.createElement(area ? "textarea" : "input"), id = a.inputId || nextInput++, s = a.style || {};
     if (!area) field.type = a.password ? "password" : "text";
     field.inputMode = {number: "numeric", digit: "decimal", idcard: "text"}[a.type] || "text";
@@ -109,20 +110,13 @@ const keyboard = {
   },
   hideKeyboard() { typing?.done(); return {}; },
   setKeyboardValue(a) { if (typing && typing.id === Number(a.inputId)) { typing.field.value = a.value ?? ""; if (a.cursor >= 0) typing.field.setSelectionRange(a.cursor, a.cursor); } return {}; },
-  updateInput(a) { return a.value === undefined ? {} : keyboard.setKeyboardValue(a); },
-};
-const kept = new Map(), unsupported = new Set();
-const quiet = /^(report|adDataReport|private_|traceEvent|logger|log$|setWebviewPreload|preload|notify|updatePerf|onPage|webVitals|initReady|initRenderDone|operateWXData|operateRealtimeData|updateTranslate|getGlobal|setGlobal|removeGlobal|noticePerf|sendReady)/i;
-const native = {
-  ...keyboard,
+  updateInput(a) { return a.value === undefined ? {} : native.setKeyboardValue(a); },
   // Kept for this run only: the library's own bookkeeping.
   getGlobalStorage: a => { if (!kept.has(a.key)) throw Error("data not found"); return kept.get(a.key); },
   setGlobalStorage: a => { kept.set(a.key, {data: a.data, dataType: a.dataType}); return {}; },
-  ...go,
-  login: async () => { if (!app.login) throw Error("sign-in is turned off"); return {code: (await api("login")).code}; },
+  login: () => api("login"),
   getMenuButtonBoundingClientRect: () => ({width: 87, height: 32, left: 293, right: 380, top: 51, bottom: 83}),
   removeGlobalStorage: a => { kept.delete(a.key); return {}; },
-  checkSession: () => ({}),
   refreshSession: () => ({expireIn: 7200}),
   getNetworkType: () => ({networkType: "wifi", signalStrength: 100}),
   showToast: a => { toast(a.title, a.duration || 1500); return {}; },
@@ -143,7 +137,7 @@ const native = {
   authorize: a => { if (!app.location || !JSON.stringify(a.scope).includes("userLocation")) throw Error("auth deny"); return {}; },
   getLocation: () => { if (!app.location) throw Error("auth deny"); return {...app.location, accuracy: 30, horizontalAccuracy: 30, verticalAccuracy: 0, altitude: 0, speed: 0}; },
 };
-const okay = new Set(["hideShareMenu", "showShareMenu", "updateShareMenu", "setBackgroundColor", "setBackgroundTextStyle", "disableScrollBounce", "stopPullDownRefresh", "enableLocationUpdate", "setKeepScreenOn", "hideTabBar", "showTabBar", "setTabBarItem", "setTabBarStyle", "hideHomeButton", "setNavigateBackInterception", "loadFontFace", "updateApp", "enableAccelerometer", "setEnableDebug", "vibrateShort", "enterContactMode", "initWebview", "webviewReady"]);
+const okay = new Set(["checkSession", "hideShareMenu", "showShareMenu", "updateShareMenu", "setBackgroundColor", "setBackgroundTextStyle", "disableScrollBounce", "stopPullDownRefresh", "enableLocationUpdate", "setKeepScreenOn", "hideTabBar", "showTabBar", "setTabBarItem", "setTabBarStyle", "hideHomeButton", "setNavigateBackInterception", "loadFontFace", "updateApp", "enableAccelerometer", "setEnableDebug", "vibrateShort", "enterContactMode", "initWebview", "webviewReady"]);
 
 async function invoke(port, m, view) {
   let result;
@@ -157,21 +151,14 @@ async function invoke(port, m, view) {
 
 // Programs name their own addresses, so this is a best effort.
 const buys = a => !/^(GET|HEAD|OPTIONS)$/i.test(a.method || "GET") && /order|pay|trade|checkout|purchase/i.test(String(a.url).split("?")[0].replace(/^\w+:\/\/[^/]*/, ""));
-let asking = Promise.resolve();
-function approve(a) {
-  const answer = asking.then(() => ask({title: "Send this to " + app.name + "?", text: "This may place or change a real order.\n\n" + (a.method || "GET").toUpperCase() + " " + String(a.url).split("?")[0], buttons: ["Cancel", "Send"]}));
-  asking = answer;
-  return answer.then(r => r.index === 1);
-}
-
 async function task(m) {
   const name = `on${m.type}TaskStateChange`, key = m.type.toLowerCase() + "TaskId";
   const done = data => tell(service, name, {[key]: m.id, ...data});
   try {
     if (m.type !== "Request") throw Error("not supported");
     const a = m.args;
-    if (buys(a) && !await approve(a)) throw Error("canceled by user");
-    const r = await api("request", {url: a.url, method: a.method, header: a.header, data: a.data, buffers: a.__nativeBuffers__, timeout: a.timeout});
+    if (buys(a) && (await ask({title: "Send this to " + app.name + "?", text: "This may place or change a real order.\n\n" + a.method.toUpperCase() + " " + String(a.url).split("?")[0], buttons: ["Cancel", "Send"]})).index !== 1) throw Error("canceled by user");
+    const r = await api("request", {url: a.url, method: a.method, header: a.header, text: typeof a.data === "string" ? a.data : "", bytes: a.__nativeBuffers__?.find(b => b.key === "data")?.base64, timeout: a.timeout});
     log(`${r.statusCode} ${a.method || "GET"} ${a.url.split("?")[0]}`);
     const out = {state: "success", statusCode: r.statusCode, header: r.header, cookies: r.cookies || []};
     if (a.responseType === "arraybuffer") out.__nativeBuffers__ = [{key: "data", base64: r.body}];
@@ -185,13 +172,12 @@ function fromService({data: m}) {
   else if (m.kind === "task") task(m);
   else if (m.kind === "store") saving = saving.then(() => api("storage", {key: m.key, value: m.value ?? null})).catch(e => log(e.message));
   else if (m.kind === "error") log("logic error: " + m.text);
-  else if (m.kind === "started") { log("logic started"); tell(service, "onSubPackageReady", {moduleName: "__APP__", separatedPlugins: [], isLazyLoad: false}); const v = open(app.config.appLaunchInfo.path + (app.launchQuery ? "?" + app.launchQuery : ""), "appLaunch"); stack = [v]; if (isTab(v.path)) hidden.set(v.path, v); show(v); }
+  else if (m.kind === "started") { log("logic started"); tell(service, "onSubPackageReady", {moduleName: "__APP__", separatedPlugins: [], isLazyLoad: false}); const launch = app.config.appLaunchInfo, v = open(launch.path + "?" + new URLSearchParams(launch.query), "appLaunch"); stack = [v]; if (isTab(v.path)) hidden.set(v.path, v); show(v); }
   else if (m.kind === "publish") {
     let ids = m.views; if (typeof ids === "string") ids = JSON.parse(ids || "[]");
-    for (const id of [].concat(ids ?? [])) { const v = views.get(Number(id)); if (v) deliver(v, m.name, m.data); }
+    for (const id of [].concat(ids ?? [])) { const v = views.get(Number(id)); if (!v) continue; const e = {kind: "event", name: m.name, data: parse(m.data), view: 0}; v.port ? v.port.postMessage(e) : v.queue.push(e); }
   }
 }
-function deliver(view, name, data) { const e = {kind: "event", name, data: parse(data), view: 0}; view.port ? view.port.postMessage(e) : view.queue.push(e); }
 const parse = data => { if (typeof data !== "string") return data; try { return JSON.parse(data); } catch { return data; } };
 
 addEventListener("message", e => {
@@ -216,13 +202,13 @@ addEventListener("message", e => {
   }
 });
 
-$("back").onclick = () => { try { go.navigateBack(); } catch {} };
+$("back").onclick = () => { try { native.navigateBack(); } catch {} };
 (async () => {
   app = await api("start");
   document.title = $("name").textContent = app.name;
   $("status").textContent = `Version ${app.version}. ${app.login ? "Signs in as you." : "Sign-in is off."} Payments aren't supported here.`;
   const list = app.config.tabBar?.list || [];
-  $("tabs").append(...list.map(t => { const b = document.createElement("button"); if (t.iconData) { const i = new Image(); i.src = "data:image/png;base64," + t.iconData; b.append(i); } b.append(t.text); b.onclick = () => go.switchTab({url: t.pagePath}); return b; }));
+  $("tabs").append(...list.map(t => { const b = document.createElement("button"); if (t.iconData) { const i = new Image(); i.src = "data:image/png;base64," + t.iconData; b.append(i); } b.append(t.text); b.onclick = () => native.switchTab({url: t.pagePath}); return b; }));
   const f = document.createElement("iframe");
   f.id = "service"; f.sandbox = "allow-scripts allow-same-origin"; f.hidden = true; f.src = app.base + "service.html";
   document.body.append(f);
