@@ -142,7 +142,7 @@ func decodeShortReply(data, psk, hello, extensions []byte) ([]byte, error) {
 	return result, nil
 }
 func (s *Session) shortExchange(ctx context.Context, host, path string, payload []byte) ([]byte, error) {
-	if !validHost(host) || !strings.HasPrefix(path, "/cgi-bin/micromsg-bin/") || strings.ContainsAny(path, "?\r\n# ") || len(s.accessPSK) != 32 || len(s.shortTicket.nonce) != 12 {
+	if !validHost(host) || !(strings.HasPrefix(path, "/cgi-bin/micromsg-bin/") || strings.HasPrefix(path, "/cgi-bin/mmbiz-bin/")) || strings.ContainsAny(path, "?\r\n# ") || len(s.accessPSK) != 32 || len(s.shortTicket.nonce) != 12 {
 		return nil, errors.New("invalid shortlink request")
 	}
 	hello, extensions, err := shortHello(s.shortTicket)

@@ -90,6 +90,16 @@ func (s *Session) exchange(ctx context.Context, a *Account, command uint32, cgi 
 			path = "/cgi-bin/micromsg-bin/getmsgimg"
 		case 221:
 			path = "/cgi-bin/micromsg-bin/downloadappattach"
+		case 719:
+			path = "/cgi-bin/micromsg-bin/mmwebsearch"
+		case 1029:
+			path = "/cgi-bin/mmbiz-bin/js-login"
+		case 1139:
+			path = "/cgi-bin/mmbiz-bin/wxaapp/getwxacdndownloadurl"
+		case 1148:
+			path = "/cgi-bin/mmbiz-bin/wxaapp/getwxausagerecord"
+		case 1151:
+			path = "/cgi-bin/mmbiz-bin/wxaattr/wxaattrsync"
 		default:
 			return nil, errors.New("unsupported shortlink route")
 		}
