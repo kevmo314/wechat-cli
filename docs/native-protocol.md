@@ -155,6 +155,14 @@ also describe a single desktop session. A tablet protocol may be a separate
 research direction, but merely changing the device label is not a validated
 solution.
 
+On 2026-12-28 an 11-day gap was used to test server retention on a tablet
+session. `newsync` accepted the cursor saved before the gap with status 0, but
+its earliest regular message was about 24 hours old. Rewinding only cursor key
+2 (messages) gave the same result. `newinit` (longlink 27, CGI 139) with empty
+cursors returned contacts and settings, but no messages. The limit therefore
+appears to be server retention rather than cursor handling, and no other
+history endpoint is known.
+
 Remaining gaps include reconnect handling, phone/LAN device
 verification, official profile import, media transfer, and comprehensive
 contact discovery. Unknown sync commands are retained privately before cursor
