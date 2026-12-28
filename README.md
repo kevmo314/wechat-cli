@@ -9,7 +9,7 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 ## Install
 
 ```sh
-go install github.com/kevmo314/wechat-cli/wechat@latest
+go install github.com/kevmo314/wechat-cli/cmd/wechat@latest
 ```
 
 Then log in by scanning the QR code with your phone, and open the client:
@@ -32,3 +32,7 @@ For more details, run `wechat miniprogram`.
 ## Background service
 
 WeChat only permits fetching about the last 24 hours of message history. To periodically fetch messages and keep your history up to date, enable the background service with `wechat install`.
+
+## Go package
+
+The client is also a library: import [`github.com/kevmo314/wechat-cli/pkg/wechat`](pkg/wechat).
