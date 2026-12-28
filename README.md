@@ -8,31 +8,19 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 
 ## Install
 
-With Go 1.25 or newer:
-
 ```sh
 go install github.com/kevmo314/wechat-cli@latest
-# Go names the binary after the module; the examples below call it wechat.
 mv "$(go env GOPATH)/bin/wechat-cli" "$(go env GOPATH)/bin/wechat"
 ```
 
-Make sure `$(go env GOPATH)/bin` is in your `PATH`. You can also download a Linux, macOS, or Windows binary for amd64 or arm64 from [Releases](https://github.com/kevmo314/wechat-cli/releases).
-
-## Login
+Then log in by scanning the QR code with your phone, and open the client:
 
 ```sh
-# Scan the terminal QR and approve on your phone.
 wechat --profile tablet login
 wechat --profile tablet
 ```
 
-Choose `--profile phone`, `--profile tablet`, or `--profile desktop`. Each profile keeps separate credentials. The TUI remembers your selected profile and lets you change it with Ctrl+P. Existing tablet state in `~/.config/wechat-tablet` is recognized. Global flags precede the command.
-
-`wechat login --profile tablet` selects the same account directory as `wechat --profile tablet login`. Without a profile flag, `login` uses desktop. If matching saved profiles exist in multiple directories, the CLI reports the paths instead of choosing one silently. Select the intended session and its archive with `wechat --config-dir DIR --profile desktop status` (or `read` / `tui`); existing files are preserved.
-
-The terminal QR uses explicit black-on-white colors. Server PNG/JPEG QR images are scanned and rerendered as terminal blocks. `login --qr login.png` also saves an image; `login --url` prints only the login URL; `login --resume` resumes an unexpired attempt. Logging in again replaces the saved session after approval; until then the old one is kept. New-device phone/LAN verification challenges are detected but not implemented.
-
-An expired session renews itself from the key saved at login, without another QR code. If the server refuses the renewal, for example after another login replaced this one, run `login` again.
+Run `wechat --help` for the other commands. Prebuilt binaries are on the [Releases](https://github.com/kevmo314/wechat-cli/releases) page.
 
 ## Mini program support
 
