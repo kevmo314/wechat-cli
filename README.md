@@ -31,12 +31,4 @@ For more details, run `wechat miniprogram`.
 
 ## Background service
 
-```sh
-wechat install                 # poll every minute
-wechat install --interval 5m   # change the interval
-wechat uninstall               # keeps the login and archive
-```
-
-`install` creates and starts a systemd user service on Linux or a launchd agent on macOS (not yet tested on a Mac). It polls the profile selected when you ran it; there is one service per user, and installing again replaces it. The service runs the binary at its current path, so reinstall if you move it. Windows is not supported; run `wechat daemon` yourself instead.
-
-The daemon takes the reader lock only while fetching, so the TUI and other commands work alongside it, and it skips polls while they synchronize. An open TUI therefore still receives messages itself. Errors are retried with increasing delays of up to 30 minutes (or the poll interval, if longer), including after an expired login. Logs contain message counts, not message text. On Linux, the service stops when you log out of the computer unless you run `loginctl enable-linger`.
+WeChat only permits fetching about the last 24 hours of message history. To periodically fetch messages and keep your history up to date, enable the background service with `wechat install`.
