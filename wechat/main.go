@@ -39,7 +39,7 @@ Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|table
   send     --to USER [--text TEXT | --stdin | --file PATH]
   contacts                               List users seen by read
   history  [--limit N]                    Browse the native local archive
-  status                                 Show local account details
+  status                                 Show the account and whether its login works
   logout                                 Remove local credentials and cursor
   version                                Print CLI version
 
