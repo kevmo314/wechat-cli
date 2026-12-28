@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -52,5 +54,15 @@ func TestNativeArchiveReplayAndAccountIsolation(t *testing.T) {
 	unchanged, err := os.ReadFile(filepath.Join(root, "state.json"))
 	if err != nil || !bytes.Equal(unchanged, botState) {
 		t.Fatal("native overwrote bot credentials")
+	}
+}
+
+func TestSessionStatus(t *testing.T) {
+	expired := fmt.Errorf("%w; automatic renewal failed: %w", native.ErrSessionExpired, errors.New("refused"))
+	for want, err := range map[string]error{"active": nil, "expired": expired, "unknown": errors.New("no network")} {
+		got := sessionStatus(err)
+		if _, loggedOut := got["logged_in"]; got["session"] != want || loggedOut != (want == "expired") {
+			t.Errorf("%v: got %v", err, got)
+		}
 	}
 }

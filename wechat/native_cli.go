@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -134,6 +135,19 @@ func (s nativeStore) state() (nativeState, error) {
 	}
 	return result, err
 }
+
+// sessionStatus tells an expired login apart from a server that could not be
+// reached, when the saved login may still be good.
+func sessionStatus(err error) map[string]any {
+	switch {
+	case err == nil:
+		return map[string]any{"session": "active"}
+	case errors.Is(err, native.ErrSessionExpired):
+		return map[string]any{"session": "expired", "logged_in": false, "error": err.Error()}
+	default:
+		return map[string]any{"session": "unknown", "error": err.Error()}
+	}
+}
 func (s nativeStore) journal(record nativeJournal) error {
 	dir := filepath.Join(s.dir, "batches")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -245,6 +259,14 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 				result["username"] = state.Account.Username
 				result["profile"] = state.Account.Profile
 				result["host"] = state.Account.Host
+				// Any harmless request shows whether WeChat still accepts the
+				// saved login, and renews it if it can.
+				ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				defer cancel()
+				maps.Copy(result, sessionStatus(withNativeSession(ctx, s, func(session *native.Session, account *native.Account) error {
+					_, err := session.RecentMiniPrograms(ctx, account)
+					return err
+				})))
 			}
 			return json.NewEncoder(os.Stdout).Encode(result)
 		}
