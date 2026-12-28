@@ -61,6 +61,9 @@ func TestWebView(t *testing.T) {
 			if !strings.Contains(r.UserAgent(), "MicroMessenger") || !strings.HasSuffix(r.UserAgent(), "miniProgram/"+testMiniProgram) {
 				t.Errorf("user agent %q", r.UserAgent())
 			}
+		case "/shared":
+			w.Header().Set("Access-Control-Allow-Origin", "https://one.example.test")
+			_, _ = io.WriteString(w, r.Header.Get("Origin")+"|"+r.Header.Get("Referer"))
 		case "/inside":
 			http.Redirect(w, r, "https://two.example.test/next?a=1", http.StatusFound)
 		case "/outside":
@@ -116,6 +119,15 @@ func TestWebView(t *testing.T) {
 		t.Errorf("server saw %s, want %s", reply.Body, want)
 	}
 
+	// Another site of the program sees the real origin and decides who may read.
+	other, _ := h.webViewURL("https://two.example.test/")
+	for origin, allowed := range map[string]string{base: base, strings.TrimSuffix(other, "/"): "https://one.example.test"} {
+		w = h.call("GET", other+"shared", map[string]string{"Origin": origin, "Referer": origin + "/"})
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != allowed || strings.Contains(w.Body.String(), "localhost") {
+			t.Errorf("shared with %q, want %q: %s", got, allowed, w.Body)
+		}
+	}
+
 	w = h.call("GET", base+"/inside", nil)
 	if to := w.Header().Get("Location"); w.Code != http.StatusFound || !strings.HasPrefix(to, "http://web") || strings.HasPrefix(to, base) || !strings.HasSuffix(to, ".localhost:1234/next?a=1") {
 		t.Errorf("redirect: %d %s", w.Code, to)
@@ -125,7 +137,7 @@ func TestWebView(t *testing.T) {
 	}
 
 	w = h.call("GET", base+webViewScript, nil)
-	if body := w.Body.String(); !strings.Contains(body, `"shell":"`+h.origin+`"`) || strings.Contains(body, h.token) {
+	if body := w.Body.String(); !strings.Contains(body, `"shell":"`+h.origin+`"`) || !strings.Contains(body, `"sites":{"https://example.test":"http://web`) || strings.Contains(body, h.token) {
 		t.Errorf("bridge script: %s", body)
 	}
 	// The page is still not the shell.

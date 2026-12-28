@@ -2,6 +2,7 @@ package miniprogram
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -47,6 +48,37 @@ func (h *Host) webViewURL(address string) (string, error) {
 	}
 	target.Scheme, target.Host = "http", name+h.port
 	return target.String(), nil
+}
+
+// webViewSites maps the listed servers to their local origins, so that a page
+// can reach the program's other servers. Those still decide which origins may
+// read their replies.
+func (h *Host) webViewSites() map[string]string {
+	sites := map[string]string{}
+	for _, domain := range h.Program.WebDomains {
+		if !strings.Contains(domain, "://") {
+			domain = "https://" + domain
+		}
+		target, err := url.Parse(domain)
+		if err != nil {
+			continue
+		}
+		if local, err := h.webViewURL("https://" + target.Hostname() + "/"); err == nil {
+			sites["https://"+strings.ToLower(target.Hostname())] = strings.TrimSuffix(local, "/")
+		}
+	}
+	return sites
+}
+
+// webViewRemote turns a local web-view address back into the real one.
+func (h *Host) webViewRemote(address string) string {
+	if target, err := url.Parse(address); err == nil && target.Scheme == "http" {
+		if server := h.webViewServer(target.Host); server != "" {
+			target.Scheme, target.Host = "https", server
+			return target.String()
+		}
+	}
+	return ""
 }
 
 // webViewServer returns the server behind a local host, or "".
@@ -103,7 +135,7 @@ func copyWebHeader(to, from http.Header) {
 }
 
 func (h *Host) serveWebView(w http.ResponseWriter, r *http.Request, server string) {
-	local, remote := "http://"+r.Host, "https://"+server
+	remote := "https://" + server
 	header := w.Header()
 	// Pages expect a browser's defaults, not the ones for our own files.
 	header.Del("X-Content-Type-Options")
@@ -111,7 +143,7 @@ func (h *Host) serveWebView(w http.ResponseWriter, r *http.Request, server strin
 	policy := "frame-ancestors " + h.origin + " http://*.localhost" + h.port
 	header.Set("Content-Security-Policy", policy)
 	if r.URL.Path == webViewScript {
-		settings, _ := json.Marshal(map[string]string{"remote": remote, "shell": h.origin, "agent": h.webViewAgent()})
+		settings, _ := json.Marshal(map[string]any{"remote": remote, "sites": h.webViewSites(), "shell": h.origin, "agent": h.webViewAgent()})
 		script, _ := web.ReadFile("web/webview.js")
 		h.write(w, webViewScript, fmt.Appendf(nil, "(%s)(%s);", bytes.TrimSuffix(bytes.TrimSpace(script), []byte(";")), settings))
 		return
@@ -127,13 +159,9 @@ func (h *Host) serveWebView(w http.ResponseWriter, r *http.Request, server strin
 	}
 	copyWebHeader(request.Header, r.Header)
 	request.Header.Set("User-Agent", h.webViewAgent())
-	request.Header.Set("Referer", remote+strings.TrimPrefix(r.Referer(), local))
-	if !strings.HasPrefix(r.Referer(), local+"/") {
-		request.Header.Set("Referer", remote+"/")
-	}
-	if origin := r.Header.Get("Origin"); origin == local {
-		request.Header.Set("Origin", remote)
-	} else if origin != "" {
+	request.Header.Set("Referer", cmp.Or(h.webViewRemote(r.Referer()), remote+"/"))
+	origin := cmp.Or(h.webViewRemote(r.Header.Get("Origin")), r.Header.Get("Origin"))
+	if origin != "" {
 		request.Header.Set("Origin", origin)
 	}
 	// The browser has the cookies that scripts can see; the jar has them all.
@@ -165,8 +193,8 @@ func (h *Host) serveWebView(w http.ResponseWriter, r *http.Request, server strin
 			http.SetCookie(w, cookie)
 		}
 	}
-	if header.Get("Access-Control-Allow-Origin") == remote {
-		header.Set("Access-Control-Allow-Origin", local)
+	if origin != "" && header.Get("Access-Control-Allow-Origin") == origin {
+		header.Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 	}
 	if location := response.Header.Get("Location"); location != "" {
 		next, err := request.URL.Parse(location)
