@@ -6,14 +6,9 @@ import (
 	"strings"
 )
 
-type MiniProgramFile struct {
-	Name string
-	Data []byte
-}
-
-// ReadMiniProgramPackage reads a wxapkg: a 14-byte header, an index of names
-// with absolute offsets, then the file contents.
-func ReadMiniProgramPackage(data []byte) ([]MiniProgramFile, error) {
+// ReadMiniProgramPackage returns the files of a wxapkg by name. It holds a
+// 14-byte header, an index of names with absolute offsets, then the contents.
+func ReadMiniProgramPackage(data []byte) (map[string][]byte, error) {
 	invalid := errors.New("unsupported or damaged mini program package")
 	if len(data) < 18 || data[0] != 0xbe || data[13] != 0xed {
 		return nil, invalid
@@ -35,7 +30,7 @@ func ReadMiniProgramPackage(data []byte) ([]MiniProgramFile, error) {
 	if uint64(count)*12 > uint64(len(index)) {
 		return nil, invalid
 	}
-	result := make([]MiniProgramFile, 0, count)
+	result := make(map[string][]byte, count)
 	for range count {
 		length, ok := number()
 		if !ok || uint64(length) > uint64(len(index)) {
@@ -48,7 +43,7 @@ func ReadMiniProgramPackage(data []byte) ([]MiniProgramFile, error) {
 		if !ok || name == "" || uint64(offset)+uint64(size) > uint64(len(data)) {
 			return nil, invalid
 		}
-		result = append(result, MiniProgramFile{Name: name, Data: data[offset : uint64(offset)+uint64(size)]})
+		result[name] = data[offset : uint64(offset)+uint64(size)]
 	}
 	return result, nil
 }

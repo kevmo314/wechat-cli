@@ -83,7 +83,7 @@ func testPackage(name, body string) []byte {
 func TestMiniProgramPackage(t *testing.T) {
 	data := testPackage("/app/main.js", "hello")
 	files, err := ReadMiniProgramPackage(data)
-	if err != nil || len(files) != 1 || files[0].Name != "app/main.js" || string(files[0].Data) != "hello" {
+	if err != nil || len(files) != 1 || string(files["app/main.js"]) != "hello" {
 		t.Fatalf("unexpected files: %+v %v", files, err)
 	}
 	for n := range data {

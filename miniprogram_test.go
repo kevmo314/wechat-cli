@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -33,21 +32,14 @@ func TestMiniProgramSearchPages(t *testing.T) {
 }
 
 func TestMiniProgramUnpackStaysInside(t *testing.T) {
-	pack := func(name string) []byte {
-		be := binary.BigEndian.AppendUint32
-		size := 16 + len(name)
-		data := append(be(be(be([]byte{0xbe}, 0), uint32(size)), 1), 0xed)
-		data = append(be(be(data, 1), uint32(len(name))), name...)
-		return append(be(be(data, uint32(14+size)), 1), 'x')
-	}
 	base := t.TempDir()
-	if count, err := unpackMiniProgram(pack("/pages/a.js"), filepath.Join(base, "good")); err != nil || count != 1 {
-		t.Fatalf("could not unpack: %d %v", count, err)
+	if err := unpackMiniProgram(map[string][]byte{"pages/a.js": []byte("x"), "b.js": nil}, filepath.Join(base, "good")); err != nil {
+		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(base, "good", "pages", "a.js")); err != nil || string(data) != "x" {
 		t.Fatalf("unexpected file: %q %v", data, err)
 	}
-	if _, err := unpackMiniProgram(pack("/../escaped"), filepath.Join(base, "bad")); err == nil {
+	if err := unpackMiniProgram(map[string][]byte{"../escaped": nil}, filepath.Join(base, "bad")); err == nil {
 		t.Fatal("unpacked a file outside the output directory")
 	}
 	if _, err := os.Stat(filepath.Join(base, "escaped")); !os.IsNotExist(err) {

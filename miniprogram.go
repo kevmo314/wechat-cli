@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/md5"
 	"encoding/hex"
@@ -176,11 +177,14 @@ func miniProgramCommand(ctx context.Context, s nativeStore, args []string) error
 		if err != nil {
 			return err
 		}
-		count, err := unpackMiniProgram(data, output)
+		files, err := native.ReadMiniProgramPackage(data)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Unpacked %d files of %s version %d into %s\n", count, oneLine(programs[0].Name), programs[0].Version, output)
+		if err = unpackMiniProgram(files, output); err != nil {
+			return err
+		}
+		fmt.Printf("Unpacked %d files of %s version %d into %s\n", len(files), oneLine(programs[0].Name), programs[0].Version, output)
 	default:
 		for _, program := range programs {
 			if asJSON {
@@ -222,11 +226,7 @@ func searchMiniPrograms(limit int, next func(native.MiniProgramPage) (native.Min
 }
 
 func printMiniProgram(program native.MiniProgram, full bool) {
-	id := program.AppID
-	if id == "" {
-		id = program.Username
-	}
-	fmt.Printf("%s  %s", id, oneLine(program.Name))
+	fmt.Printf("%s  %s", cmp.Or(program.AppID, program.Username), oneLine(program.Name))
 	if program.Owner != "" {
 		fmt.Printf("  (%s)", oneLine(program.Owner))
 	}
@@ -280,37 +280,31 @@ func downloadMiniProgram(ctx context.Context, address, checksum string) ([]byte,
 	if len(data) > maxMiniProgramPackage {
 		return nil, errors.New("package is too large")
 	}
-	if sum := md5.Sum(data); hex.EncodeToString(sum[:]) != checksum {
+	if sum := md5.Sum(data); !strings.EqualFold(hex.EncodeToString(sum[:]), checksum) {
 		return nil, errors.New("package does not match its published checksum")
 	}
 	return data, nil
 }
 
-// unpackMiniProgram writes a wxapkg into a new directory. It never runs it.
-func unpackMiniProgram(data []byte, output string) (int, error) {
-	files, err := native.ReadMiniProgramPackage(data)
-	if err != nil {
-		return 0, err
-	}
-	if err = os.Mkdir(output, 0700); err != nil {
-		return 0, err
+// unpackMiniProgram writes a package into a new directory. It never runs it.
+func unpackMiniProgram(files map[string][]byte, output string) error {
+	if err := os.Mkdir(output, 0700); err != nil {
+		return err
 	}
 	// Names come from the package; Root keeps them inside the directory.
 	root, err := os.OpenRoot(output)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer root.Close()
-	for _, file := range files {
-		name := filepath.FromSlash(file.Name)
-		if parent := filepath.Dir(name); parent != "." {
-			if err = root.MkdirAll(parent, 0700); err != nil {
-				return 0, err
-			}
+	for name, data := range files {
+		name = filepath.FromSlash(name)
+		if err = root.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			return err
 		}
-		if err = root.WriteFile(name, file.Data, 0600); err != nil {
-			return 0, err
+		if err = root.WriteFile(name, data, 0600); err != nil {
+			return err
 		}
 	}
-	return len(files), nil
+	return nil
 }

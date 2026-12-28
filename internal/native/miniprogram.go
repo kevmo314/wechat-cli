@@ -52,10 +52,7 @@ func (s *Session) miniProgramRequest(ctx context.Context, a *Account, cgi uint64
 	if err := a.Validate(); err != nil {
 		return nil, err
 	}
-	p, err := profileFor(a.Profile)
-	if err != nil {
-		return nil, err
-	}
+	p, _ := profileFor(a.Profile)
 	base := pb(1, p.baseRequest(a.Device, uint64(a.UIN), 0))
 	response, err := s.authenticated(ctx, a, 0, cgi, message(append([][]byte{base}, fields...)...))
 	if err != nil {
@@ -72,10 +69,7 @@ func (s *Session) SearchMiniPrograms(ctx context.Context, a *Account, query stri
 	if strings.TrimSpace(query) == "" || len(query) > 512 {
 		return MiniProgramPage{}, errors.New("search text must be between 1 and 512 bytes")
 	}
-	p, err := profileFor(a.Profile)
-	if err != nil {
-		return MiniProgramPage{}, err
-	}
+	p, _ := profileFor(a.Profile)
 	// Unlike the others, this request has no base request.
 	request := message(pv(1, 0), pb(2, []byte(query)), pv(3, uint64(previous.Offset)), pv(4, miniProgramCategory),
 		pv(5, uint64(uint32(p.version))), pv(8, 3), pb(9, []byte(previous.SearchID)), pv(10, 1), pb(19, []byte("zh_CN")))
@@ -318,15 +312,6 @@ func (s *Session) MiniProgramPackageURL(ctx context.Context, a *Account, program
 }
 
 func miniProgramCard(program MiniProgram, path string) (string, error) {
-	type info struct {
-		Username string `xml:"username"`
-		AppID    string `xml:"appid"`
-		Type     int    `xml:"type"`
-		Version  uint32 `xml:"version"`
-		Icon     string `xml:"weappiconurl"`
-		Path     string `xml:"pagepath"`
-		Service  int    `xml:"appservicetype"`
-	}
 	card := struct {
 		XMLName     xml.Name `xml:"appmsg"`
 		AppID       string   `xml:"appid,attr"`
@@ -338,10 +323,16 @@ func miniProgramCard(program MiniProgram, path string) (string, error) {
 		URL         string   `xml:"url"`
 		SourceUser  string   `xml:"sourceusername"`
 		SourceName  string   `xml:"sourcedisplayname"`
-		Program     info     `xml:"weappinfo"`
+		Username    string   `xml:"weappinfo>username"`
+		ProgramID   string   `xml:"weappinfo>appid"`
+		ProgramType int      `xml:"weappinfo>type"`
+		Version     uint32   `xml:"weappinfo>version"`
+		Icon        string   `xml:"weappinfo>weappiconurl"`
+		Path        string   `xml:"weappinfo>pagepath"`
+		Service     int      `xml:"weappinfo>appservicetype"`
 	}{SDK: "0", Title: program.Name, Type: 33, SourceUser: program.Username, SourceName: program.Name,
-		URL:     "https://mp.weixin.qq.com/mp/waerrpage?appid=" + program.AppID + "&type=upgrade&upgradetype=3#wechat_redirect",
-		Program: info{Username: program.Username, AppID: program.AppID, Type: 2, Version: program.Version, Icon: program.Icon, Path: path}}
+		URL:      "https://mp.weixin.qq.com/mp/waerrpage?appid=" + program.AppID + "&type=upgrade&upgradetype=3#wechat_redirect",
+		Username: program.Username, ProgramID: program.AppID, ProgramType: 2, Version: program.Version, Icon: program.Icon, Path: path}
 	data, err := xml.Marshal(card)
 	return string(data), err
 }
