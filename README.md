@@ -9,7 +9,7 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 ## Install
 
 ```sh
-go install github.com/kevmo314/wechat-cli@latest
+go install github.com/kevmo314/wechat-cli/wechat@latest
 ```
 
 Then log in by scanning the QR code with your phone, and open the client:
