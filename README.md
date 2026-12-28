@@ -9,7 +9,7 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 ## Install
 
 ```sh
-go install github.com/kevmo314/wechat-cli@latest
+go install github.com/kevmo314/wechat-cli/wechat@latest
 ```
 
 Then log in by scanning the QR code with your phone, and open the client:
@@ -27,37 +27,8 @@ Run `wechat --help` for the other commands. Prebuilt binaries are on the [Releas
 
 *Manner Coffee's mini program, opened with `wechat miniprogram run`.*
 
-```sh
-wechat miniprogram search --query 咖啡
-wechat miniprogram recent
-wechat miniprogram info --app wx0123456789abcdef
-wechat miniprogram run --app wx0123456789abcdef
-wechat miniprogram open --app wx0123456789abcdef
-wechat miniprogram fetch --app wx0123456789abcdef --output ./code
-wechat miniprogram login --app wx0123456789abcdef
-```
-
-`open` sends a card to File Transfer (or `--to ID`) to tap on your phone; `--page` opens a specific page.
-
-`run` opens the mini program in your browser, on WeChat's own base library, until you press Ctrl+C. It signs in as you when the program asks, unless you pass `--no-login`. **Anything you do there is real.** The page asks before sending a request whose address looks like an order or payment, but it cannot recognize every one.
-
-- **Saved data:** programs keep their settings and their own sign-ins in one file, with a section per program, like a cookie jar. The default is `native/miniprograms.json` in the profile; use `--jar FILE` for another. Treat it like a password file. It starts empty and is separate from your phone, so programs may ask you to accept their terms again.
-- **Location:** not shared unless you pass `--location LAT,LNG`.
-- **Isolation:** the program runs on its own local address and cannot read the page around it, your WeChat session, or other programs' data. Its requests go through the CLI, which only contacts servers on the program's registered list. It can still load images from any HTTPS address, as on a phone.
-- **Not supported yet:** payment, saving files, phone number sharing, maps, video, camera, uploads, downloads, sockets, cloud functions, programs split into separately downloaded packages, and games. Tested with Chrome on Linux.
-
-To use one from a script, call its server directly: `fetch` unpacks the released code so you can see which requests it makes, `info` lists the servers it may call, and `login` prints the code that `wx.login` would return. **Treat that code like a password.** It works once, expires quickly, and signs its holder in to that mini program as you. Each program's server API is different and private to its developer. WeChat Pay is not implemented.
-
-These commands use [undocumented requests](docs/native-protocol.md) and may stop working. `search`, `recent` and `info` accept `--json`.
+For more details, run `wechat miniprogram`.
 
 ## Background service
 
-```sh
-wechat install                 # poll every minute
-wechat install --interval 5m   # change the interval
-wechat uninstall               # keeps the login and archive
-```
-
-`install` creates and starts a systemd user service on Linux or a launchd agent on macOS (not yet tested on a Mac). It polls the profile selected when you ran it; there is one service per user, and installing again replaces it. The service runs the binary at its current path, so reinstall if you move it. Windows is not supported; run `wechat daemon` yourself instead.
-
-The daemon takes the reader lock only while fetching, so the TUI and other commands work alongside it, and it skips polls while they synchronize. An open TUI therefore still receives messages itself. Errors are retried with increasing delays of up to 30 minutes (or the poll interval, if longer), including after an expired login. Logs contain message counts, not message text. On Linux, the service stops when you log out of the computer unless you run `loginctl enable-linger`.
+WeChat only permits fetching about the last 24 hours of message history. To periodically fetch messages and keep your history up to date, enable the background service with `wechat install`.

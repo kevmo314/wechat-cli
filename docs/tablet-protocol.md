@@ -158,7 +158,7 @@ current iPad binary's exact packet format.
 go run ./tools/native-probe --profile android-tablet --qr /tmp/tablet.png --poll
 
 # Phone-approved login, with isolated local account state:
-go build -o bin/wechat .
+go build -o bin/wechat ./wechat
 ./bin/wechat --config-dir ~/.config/wechat-tablet login --profile android-tablet
 ./bin/wechat --config-dir ~/.config/wechat-tablet read --json
 ./bin/wechat --config-dir ~/.config/wechat-tablet history --limit 50
