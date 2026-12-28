@@ -141,6 +141,16 @@ const native = {
   getGlobalStorage: a => { if (!kept.has(a.key)) throw Error("data not found"); return kept.get(a.key); },
   setGlobalStorage: a => { kept.set(a.key, {data: a.data, dataType: a.dataType}); return {}; },
   login: () => api("login"),
+  // The program gets nothing, not even the hidden form, until a number is picked.
+  getPhoneNumber: async () => {
+    const phones = await api("phones");
+    const r = await ask({title: "Share your phone number with " + app.name + "?", text: "It will see the whole number.", buttons: ["Cancel", ...phones.map(p => p.show_mobile)]});
+    const phone = phones[r.index - 1];
+    if (!phone) throw Error("user deny");
+    if (phone.need_auth) throw Error("this number needs a text message code; share it from your phone");
+    return {encryptedData: phone.encryptedData, iv: phone.iv, cloud_id: phone.cloud_id, data: phone.data};
+  },
+  getPhoneNumberV2: () => native.getPhoneNumber(),
   getMenuButtonBoundingClientRect: () => ({width: 87, height: 32, left: 293, right: 380, top: 30, bottom: 62}),
   removeGlobalStorage: a => { kept.delete(a.key); return {}; },
   refreshSession: () => ({expireIn: 7200}),

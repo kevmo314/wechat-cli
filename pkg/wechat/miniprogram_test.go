@@ -56,6 +56,19 @@ func TestMiniProgramRecentAndLoginDecode(t *testing.T) {
 	}
 }
 
+func TestMiniProgramPhonesDecode(t *testing.T) {
+	reply := func(data string) []byte { return message(pb(2, pv(1, 0)), pb(3, []byte(data))) }
+	phones, err := decodeMiniProgramPhones(reply(`{"wx_phone":{"mobile":"x","show_mobile":"138****0000","need_auth":false,"encryptedData":"e","iv":"i","cloud_id":"c","data":"{\"code\":\"k\"}"},"custom_phone_list":[{"show_mobile":"139****0000","need_auth":true}]}`))
+	if err != nil || len(phones) != 2 || phones[0] != (MiniProgramPhone{Shown: "138****0000", EncryptedData: "e", IV: "i", CloudID: "c", Data: `{"code":"k"}`}) || !phones[1].NeedsCode {
+		t.Fatalf("unexpected phone numbers: %+v %v", phones, err)
+	}
+	for _, bad := range [][]byte{message(pb(2, message(pv(1, 1400001), pb(2, []byte("no quota"))))), reply(`{}`), reply(`[`), message(pb(2, pv(1, 0)))} {
+		if _, err := decodeMiniProgramPhones(bad); err == nil {
+			t.Error("accepted a reply without a phone number")
+		}
+	}
+}
+
 func TestMiniProgramCardEscapes(t *testing.T) {
 	text, err := miniProgramCard(MiniProgram{AppID: "wx0123456789abcdef", Username: "gh_0123456789ab@app", Name: "A <b> & c"}, "pages/a?x=1&y=2")
 	if err != nil {

@@ -94,6 +94,8 @@ func (s *Session) exchange(ctx context.Context, a *Account, command uint32, cgi 
 			path = "/cgi-bin/micromsg-bin/mmwebsearch"
 		case 1029:
 			path = "/cgi-bin/mmbiz-bin/js-login"
+		case 2536:
+			path = "/cgi-bin/mmbiz-bin/wxaapp/customphone/getallphone"
 		case 1122:
 			path = "/cgi-bin/mmbiz-bin/wxaattr/launchwxaapp"
 		case 1139:

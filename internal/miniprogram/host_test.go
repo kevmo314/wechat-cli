@@ -82,9 +82,20 @@ func TestAPINeedsTheShell(t *testing.T) {
 			t.Errorf("%s: got %d, want %d", name, w.Code, try.want)
 		}
 	}
-	h.Login = nil
-	if w := h.call("POST", h.origin+"/api/login", good); w.Code == 200 {
-		t.Error("signed in while sign-in was off")
+	h.Phones = func(context.Context) ([]wechat.MiniProgramPhone, error) {
+		return []wechat.MiniProgramPhone{{Shown: "138****0000", IV: "iv"}}, nil
+	}
+	if w := h.call("POST", h.origin+"/api/phones", good); w.Code != 200 || !strings.Contains(w.Body.String(), `"show_mobile":"138****0000"`) {
+		t.Errorf("no phone numbers: %d %s", w.Code, w.Body)
+	}
+	if w := h.call("POST", h.origin+"/api/phones", map[string]string{"X-Token": h.token, "Origin": h.appOrigin}); w.Code != 403 {
+		t.Error("the program could list phone numbers itself")
+	}
+	h.Login, h.Phones = nil, nil
+	for _, name := range []string{"login", "phones"} {
+		if w := h.call("POST", h.origin+"/api/"+name, good); w.Code == 200 {
+			t.Errorf("%s worked while sign-in was off", name)
+		}
 	}
 }
 

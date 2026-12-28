@@ -270,24 +270,84 @@ func (s *Session) MiniProgramLogin(ctx context.Context, a *Account, appID string
 	return decodeMiniProgramLogin(response)
 }
 
-func decodeMiniProgramLogin(response []byte) (string, error) {
+func requireMiniProgramSuccess(response []byte, name string) error {
 	status, err := optionalBytes(response, 2)
 	if err != nil {
-		return "", err
+		return err
 	}
 	code, err := optionalInt(status, 1)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if int32(code) != 0 {
 		text, _ := optionalBytes(status, 2)
-		return "", fmt.Errorf("mini program login status %d: %q", int32(code), text)
+		return fmt.Errorf("mini program %s status %d: %q", name, int32(code), text)
+	}
+	return nil
+}
+
+func decodeMiniProgramLogin(response []byte) (string, error) {
+	if err := requireMiniProgramSuccess(response, "login"); err != nil {
+		return "", err
 	}
 	login, err := optionalBytes(response, 3)
 	if err == nil && len(login) == 0 {
 		err = errors.New("mini program login returned no code; open it on your phone first")
 	}
 	return string(login), err
+}
+
+// MiniProgramPhone is a phone number the user can share with one program. Shown
+// has its middle digits hidden; the other fields let the program's own server
+// read the whole number.
+type MiniProgramPhone struct {
+	Shown         string `json:"show_mobile"`
+	EncryptedData string `json:"encryptedData"`
+	IV            string `json:"iv"`
+	CloudID       string `json:"cloud_id"`
+	Data          string `json:"data"`
+	// NeedsCode means WeChat wants a text message code first.
+	NeedsCode bool `json:"need_auth"`
+}
+
+// MiniProgramPhones lists the account's own number, then any others the user
+// has saved for mini programs.
+func (s *Session) MiniProgramPhones(ctx context.Context, a *Account, appID string) ([]MiniProgramPhone, error) {
+	if !miniProgramAppID.MatchString(appID) {
+		return nil, errors.New("expected a mini program AppID (wx…)")
+	}
+	response, err := s.miniProgramRequest(ctx, a, 2536, pb(2, []byte(appID)), pb(3, []byte(`{"api_name":"webapi_getuserwxphone","with_credentials":true}`)))
+	if err != nil {
+		return nil, err
+	}
+	return decodeMiniProgramPhones(response)
+}
+
+func decodeMiniProgramPhones(response []byte) ([]MiniProgramPhone, error) {
+	if err := requireMiniProgramSuccess(response, "phone number"); err != nil {
+		return nil, err
+	}
+	data, err := optionalBytes(response, 3)
+	if err != nil {
+		return nil, err
+	}
+	var reply struct {
+		Own   MiniProgramPhone   `json:"wx_phone"`
+		Saved []MiniProgramPhone `json:"custom_phone_list"`
+	}
+	if err = json.Unmarshal(data, &reply); err != nil {
+		return nil, errors.New("invalid phone number reply")
+	}
+	var phones []MiniProgramPhone
+	for _, phone := range append([]MiniProgramPhone{reply.Own}, reply.Saved...) {
+		if phone.Shown != "" {
+			phones = append(phones, phone)
+		}
+	}
+	if len(phones) == 0 {
+		return nil, errors.New("WeChat returned no phone number; link one to your account on your phone")
+	}
+	return phones, nil
 }
 
 // MiniProgramPackageURL returns a temporary address for the whole package.
