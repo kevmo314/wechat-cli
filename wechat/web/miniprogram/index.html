@@ -5,6 +5,7 @@
 <title>Mini program</title>
 <link rel="stylesheet" href="/shell.css">
 <main>
+  <header><h1 id="name">Starting…</h1><p id="status"></p></header>
   <section id="phone" aria-label="Mini program">
     <header id="nav"><button id="back" hidden aria-label="Back">‹</button><span id="title"></span></header>
     <div id="pages"></div>
@@ -12,8 +13,7 @@
     <div id="toast" role="status" hidden></div>
     <dialog id="modal"><h2></h2><p></p><input hidden><form method="dialog"></form></dialog>
   </section>
-  <aside><h1 id="name">Starting…</h1><p id="status"></p>
-    <details><summary>Activity</summary><ol id="log"></ol></details></aside>
+  <details><summary>Activity</summary><ol id="log"></ol></details>
 </main>
 <script src="/shell.js"></script>
 </html>

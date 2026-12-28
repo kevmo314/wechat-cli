@@ -8,9 +8,12 @@
   const local = {__proto__: null, getSystemInfo: () => __systemInfo};
   self.__bridge = {
     local, send,
+    // Title and tab bars leave some pages less than the full screen.
+    resize(height) { __systemInfo.windowHeight = __wxConfig.windowHeight = height; },
     connect(p) {
       port = p;
       port.onmessage = ({data: m}) => {
+        if (m.kind === "resize") return self.__bridge.resize(m.height);
         const b = self.WeixinJSBridge;
         if (m.kind === "callback") b.invokeCallbackHandler(m.id, m.result, {});
         else if (m.kind === "event") b.subscribeHandler(m.name, m.data, m.view, {nativeTime: Date.now()});

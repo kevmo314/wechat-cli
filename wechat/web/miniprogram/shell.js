@@ -32,23 +32,26 @@ function open(url, openType) {
   route(view, openType);
   return view;
 }
+const pageWindow = path => ({...app.config.global?.window, ...app.config.page[path + ".html"]?.window});
 function route(view, openType) {
-  const window = {...app.config.global?.window, ...app.config.page[view.path + ".html"]?.window};
+  view.window ||= pageWindow(view.path);
+  show(view);
+  service.postMessage({kind: "resize", height: $("pages").clientHeight});
   tell(service, "onAppRoute", {path: view.path + ".html", rawPath: view.path + (view.raw ? "?" + view.raw : ""), query: view.query, openType, webviewId: view.id, scene: app.config.appLaunchInfo.scene, renderer: "webview", page: app.config.page[view.path + ".html"]}, view.id);
   view.routed = () => { view.routed = null; tell(service, "onAppRouteDone", {path: view.path + ".html", query: view.query, openType, webviewId: view.id}, view.id); };
   if (view.ready) setTimeout(() => view.routed?.(), 50);
-  view.window ||= window;
-  show(view);
 }
 function show(view) {
   for (const v of views.values()) v.frame.style.visibility = v === view ? "visible" : "hidden";
-  const w = view.window;
+  bars(view.path, view.window);
+}
+function bars(path, w) {
   $("nav").hidden = w.navigationStyle === "custom";
   $("nav").style.background = w.navigationBarBackgroundColor || "#fff";
   $("nav").style.color = w.navigationBarTextStyle === "white" ? "#fff" : "#000";
   $("title").textContent = w.navigationBarTitleText || "";
   $("back").hidden = stack.length < 2;
-  $("tabs").hidden = !app.config.tabBar || app.config.tabBar.custom || !isTab(view.path);
+  $("tabs").hidden = !app.config.tabBar || app.config.tabBar.custom || !isTab(path);
 }
 function close(view) { views.delete(view.id); view.frame.remove(); if (hidden.get(view.path) === view) hidden.delete(view.path); }
 
@@ -115,7 +118,7 @@ const native = {
   getGlobalStorage: a => { if (!kept.has(a.key)) throw Error("data not found"); return kept.get(a.key); },
   setGlobalStorage: a => { kept.set(a.key, {data: a.data, dataType: a.dataType}); return {}; },
   login: () => api("login"),
-  getMenuButtonBoundingClientRect: () => ({width: 87, height: 32, left: 293, right: 380, top: 51, bottom: 83}),
+  getMenuButtonBoundingClientRect: () => ({width: 87, height: 32, left: 293, right: 380, top: 30, bottom: 62}),
   removeGlobalStorage: a => { kept.delete(a.key); return {}; },
   refreshSession: () => ({expireIn: 7200}),
   getNetworkType: () => ({networkType: "wifi", signalStrength: 100}),
@@ -184,7 +187,9 @@ addEventListener("message", e => {
   if (e.data === "service" && e.source === $("service")?.contentWindow) {
     const channel = new MessageChannel();
     service = channel.port1; service.onmessage = fromService;
-    e.source.postMessage({storage: app.storage}, "*", [channel.port2]);
+    const {path} = app.config.appLaunchInfo;
+    bars(path, pageWindow(path));
+    e.source.postMessage({storage: app.storage, height: $("pages").clientHeight}, "*", [channel.port2]);
   } else if (e.data === "view" && e.ports[0]) {
     const view = [...views.values()].find(v => v.frame.contentWindow === e.source);
     if (!view || view.port) return;
@@ -206,7 +211,7 @@ $("back").onclick = () => { try { native.navigateBack(); } catch {} };
 (async () => {
   app = await api("start");
   document.title = $("name").textContent = app.name;
-  $("status").textContent = `Version ${app.version}. ${app.login ? "Signs in as you." : "Sign-in is off."} Payments aren't supported here.`;
+  $("status").textContent = `Version ${app.version}. ${app.login ? "Signs in as you." : "Sign-in is off."} No payments.`;
   const list = app.config.tabBar?.list || [];
   $("tabs").append(...list.map(t => { const b = document.createElement("button"); if (t.iconData) { const i = new Image(); i.src = "data:image/png;base64," + t.iconData; b.append(i); } b.append(t.text); b.onclick = () => native.switchTab({url: t.pagePath}); return b; }));
   const f = document.createElement("iframe");
