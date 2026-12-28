@@ -8,15 +8,24 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 
 **Experimental:** tablet login and message sync have been tested, with the other clients remaining signed in on the tested account. Desktop login may replace another desktop session. The phone profile has passed QR request/poll tests; full phone login remains untested and may replace your phone session.
 
-## Build and login
+## Install
 
-Download a Linux, macOS, or Windows binary for amd64 or arm64 from [Releases](https://github.com/kevmo314/wechat-cli/releases), or build with Go 1.25 or newer. Pushing a `vX.Y.Z` tag publishes a release.
+With Go 1.25 or newer:
 
 ```sh
-go build -o bin/wechat .
+go install github.com/kevmo314/wechat-cli@latest
+# Go names the binary after the module; the examples below call it wechat.
+mv "$(go env GOPATH)/bin/wechat-cli" "$(go env GOPATH)/bin/wechat"
+```
+
+Make sure `$(go env GOPATH)/bin` is in your `PATH`. You can also download a Linux, macOS, or Windows binary for amd64 or arm64 from [Releases](https://github.com/kevmo314/wechat-cli/releases).
+
+## Login
+
+```sh
 # Scan the terminal QR and approve on your phone.
-./bin/wechat --profile tablet login
-./bin/wechat --profile tablet
+wechat --profile tablet login
+wechat --profile tablet
 ```
 
 Choose `--profile phone`, `--profile tablet`, or `--profile desktop`. Each profile keeps separate credentials. The TUI remembers your selected profile and lets you change it with Ctrl+P. Existing tablet state in `~/.config/wechat-tablet` is recognized. Global flags precede the command.
@@ -34,13 +43,13 @@ An expired session renews itself from the key saved at login, without another QR
 *Manner Coffee's mini program, opened with `wechat miniprogram run`.*
 
 ```sh
-./bin/wechat miniprogram search --query 咖啡
-./bin/wechat miniprogram recent
-./bin/wechat miniprogram info --app wx0123456789abcdef
-./bin/wechat miniprogram run --app wx0123456789abcdef
-./bin/wechat miniprogram open --app wx0123456789abcdef
-./bin/wechat miniprogram fetch --app wx0123456789abcdef --output ./code
-./bin/wechat miniprogram login --app wx0123456789abcdef
+wechat miniprogram search --query 咖啡
+wechat miniprogram recent
+wechat miniprogram info --app wx0123456789abcdef
+wechat miniprogram run --app wx0123456789abcdef
+wechat miniprogram open --app wx0123456789abcdef
+wechat miniprogram fetch --app wx0123456789abcdef --output ./code
+wechat miniprogram login --app wx0123456789abcdef
 ```
 
 `open` sends a card to File Transfer (or `--to ID`) to tap on your phone; `--page` opens a specific page.
@@ -59,9 +68,9 @@ These commands use [undocumented requests](docs/native-protocol.md) and may stop
 ## Background service
 
 ```sh
-./bin/wechat install                 # poll every minute
-./bin/wechat install --interval 5m   # change the interval
-./bin/wechat uninstall               # keeps the login and archive
+wechat install                 # poll every minute
+wechat install --interval 5m   # change the interval
+wechat uninstall               # keeps the login and archive
 ```
 
 `install` creates and starts a systemd user service on Linux or a launchd agent on macOS (not yet tested on a Mac). It polls the profile selected when you ran it; there is one service per user, and installing again replaces it. The service runs the binary at its current path, so reinstall if you move it. Windows is not supported; run `wechat daemon` yourself instead.
