@@ -1,6 +1,6 @@
 # wechat-cli
 
-A standalone Go terminal client for personal WeChat messages. Run `wechat` to open the TUI, or use individual CLI commands. It connects directly through the native protocol; no WeChat desktop app or bridge service is required. The original bot backend remains available with `--backend ilink`.
+A standalone Go terminal client for personal WeChat messages. Run `wechat` to open the TUI, or use individual CLI commands. It connects directly through the native protocol; no WeChat desktop app or bridge service is required. The original [bot backend](docs/ilink.md) remains available with `--backend ilink`.
 
 ![WeChat TUI showing pinned chats, unread counts, replies, links, and inline translation](docs/images/tui.png)
 
@@ -88,7 +88,11 @@ Use `--help` on a command for options. `wait` returns the next new incoming mess
 
 **History scope:** WeChat's server returned only about the last 24 hours of messages in testing, even when given an older sync cursor. Messages that arrive while nothing is synchronizing for longer than that cannot be fetched later, so install the background service to keep a complete archive. `history` reads only this CLI's archive. Phone migration/backup and official desktop database import are not implemented.
 
-## Mini programs
+## Mini program support
+
+![A coffee shop's menu running in the browser through wechat miniprogram run](docs/images/miniprogram.png)
+
+*Manner Coffee's mini program, opened with `wechat miniprogram run`.*
 
 ```sh
 ./bin/wechat miniprogram search --query 咖啡
@@ -107,11 +111,11 @@ Use `--help` on a command for options. `wait` returns the next new incoming mess
 - **Saved data:** programs keep their settings and their own sign-ins in one file, with a section per program, like a cookie jar. The default is `native/miniprograms.json` in the profile; use `--jar FILE` for another. Treat it like a password file. It starts empty and is separate from your phone, so programs may ask you to accept their terms again.
 - **Location:** not shared unless you pass `--location LAT,LNG`.
 - **Isolation:** the program runs on its own local address and cannot read the page around it, your WeChat session, or other programs' data. Its requests go through the CLI, which only contacts servers on the program's registered list. It can still load images from any HTTPS address, as on a phone.
-- **Not supported yet:** payment, phone number sharing, maps, video, camera, uploads, downloads, sockets, cloud functions, programs split into separately downloaded packages, and games. Tested with Chrome on Linux.
+- **Not supported yet:** payment, saving files, phone number sharing, maps, video, camera, uploads, downloads, sockets, cloud functions, programs split into separately downloaded packages, and games. Tested with Chrome on Linux.
 
 To use one from a script, call its server directly: `fetch` unpacks the released code so you can see which requests it makes, `info` lists the servers it may call, and `login` prints the code that `wx.login` would return. **Treat that code like a password.** It works once, expires quickly, and signs its holder in to that mini program as you. Each program's server API is different and private to its developer. WeChat Pay is not implemented.
 
-These commands use undocumented requests and may stop working. `search`, `recent` and `info` accept `--json`.
+These commands use [undocumented requests](docs/native-protocol.md) and may stop working. `search`, `recent` and `info` accept `--json`.
 
 ## Background service
 
@@ -124,33 +128,3 @@ These commands use undocumented requests and may stop working. `search`, `recent
 `install` creates and starts a systemd user service on Linux or a launchd agent on macOS (not yet tested on a Mac). It polls the profile selected when you ran it; there is one service per user, and installing again replaces it. The service runs the binary at its current path, so reinstall if you move it. Windows is not supported; run `wechat daemon` yourself instead.
 
 The daemon takes the reader lock only while fetching, so the TUI and other commands work alongside it, and it skips polls while they synchronize. An open TUI therefore still receives messages itself. Errors are retried with increasing delays of up to 30 minutes (or the poll interval, if longer), including after an expired login. Logs contain message counts, not message text. On Linux, the service stops when you log out of the computer unless you run `loginctl enable-linger`.
-
-## State and concurrency
-
-State defaults to `~/.config/wechat-cli` on Linux, respecting `XDG_CONFIG_HOME`. Native state lives in its `native/` subdirectory, separately from existing iLink state. Credentials and approval grants are plaintext, private files (`0600` in `0700` directories). Do not share the config directory or sync journals.
-
-All sync commands, including unknown types, are archived under `native/batches/` before the cursor is committed. `history` deduplicates messages by account and message ID. If output is interrupted after a cursor commit, inspect `history` to recover the archived messages. Files are written atomically and synced to disk.
-
-Only one reader/login/logout process can run per config directory. Sending can run alongside a reader; account updates are serialized. Multiple processes do not provide additional desktop sessions.
-
-```sh
-# Global flags must precede the command.
-./bin/wechat --config-dir ~/.config/wechat-work login
-./bin/wechat --config-dir ~/.config/wechat-work read --follow
-./bin/wechat logout
-```
-
-`logout` deletes local credentials and cursor but retains the archive. It does not remotely revoke the device authorization; manage that on your phone. It also does not restore a desktop session displaced during login.
-
-## Protocol and validation
-
-The Go implementation verifies MMTLS server signatures and encrypted records, then uses encrypted native protobuf calls for QR request/poll, phone-grant authentication, sync, and text sends. Profiles were investigated using the official Linux 4.1.13.26 client and Android 8.0.79 APK. There is no insecure signature-verification switch. Request notice checksums currently use zero; the tested server accepted QR, authentication, and sync requests, but compatibility with other accounts/builds is not established.
-
-See [native protocol findings](docs/native-protocol.md) for the inspected official binary, route IDs, protocol references, and live validation limits. See [iLink usage](docs/ilink.md) for the original bot backend. This is an independent client, not an official Tencent product.
-
-```sh
-go test -race ./...
-go vet ./...
-```
-
-Tests cover authenticated transport records, encrypted business fixtures, phone approval/challenge handling, cursor merge/reset, send-receipt identity matching, unknown sync payload retention, private archive permissions, replay deduplication, and separation from bot credentials. Existing iLink HTTP and QR image/rendering tests remain in place. Live tests verified desktop and tablet QR login, account synchronization, and server acceptance of one user-authorized outgoing tablet text message.
