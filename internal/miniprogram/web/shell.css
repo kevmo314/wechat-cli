@@ -13,7 +13,7 @@ main{min-height:100vh;display:flex;flex-direction:column;gap:12px;align-items:ce
 #tabs img{display:block;width:26px;height:26px;margin:0 auto 2px}
 #toast{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#000c;color:#fff;padding:14px 18px;border-radius:8px;max-width:70%;text-align:center}
 dialog{border:0;border-radius:12px;width:300px;text-align:center}
-dialog h2{font-size:17px}dialog p{white-space:pre-wrap;color:#555}
+dialog h2{font-size:17px}dialog p{white-space:pre-wrap;overflow-wrap:anywhere;color:#555}
 dialog form{display:flex;flex-wrap:wrap;gap:8px}dialog form button{flex:1 1 40%;padding:10px;border:0;border-radius:8px}
 main>header,details{width:390px}
 h1{font-size:17px;margin:0}

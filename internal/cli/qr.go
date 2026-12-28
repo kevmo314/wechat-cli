@@ -167,16 +167,13 @@ func displayLoginURL(ctx context.Context, client *http.Client, out io.Writer, q 
 	return err
 }
 
-func displayLoginQR(ctx context.Context, client *http.Client, out io.Writer, q ilink.QRCode, pngPath string) error {
-	payload, err := loginQRPayload(ctx, client, q.Content)
-	if err != nil {
-		return err
-	}
+// printQR draws a QR code for payload, then prints the payload itself.
+func printQR(out io.Writer, heading, payload string) error {
 	code, err := qrcode.New(payload, qrcode.Medium)
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintln(out, "Scan this QR code in WeChat:"); err != nil {
+	if _, err = fmt.Fprintln(out, heading); err != nil {
 		return err
 	}
 	// Explicit colors and the generator's quiet zone make this scan on both
@@ -186,11 +183,20 @@ func displayLoginQR(ctx context.Context, client *http.Client, out io.Writer, q i
 			return err
 		}
 	}
-	if _, err = fmt.Fprintln(out, payload); err != nil {
+	_, err = fmt.Fprintln(out, payload)
+	return err
+}
+
+func displayLoginQR(ctx context.Context, client *http.Client, out io.Writer, q ilink.QRCode, pngPath string) error {
+	payload, err := loginQRPayload(ctx, client, q.Content)
+	if err != nil {
+		return err
+	}
+	if err = printQR(out, "Scan this QR code in WeChat:", payload); err != nil {
 		return err
 	}
 	if pngPath != "" {
-		data, err := code.PNG(512)
+		data, err := qrcode.Encode(payload, qrcode.Medium, 512)
 		if err != nil {
 			return err
 		}
