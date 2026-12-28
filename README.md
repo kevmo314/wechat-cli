@@ -27,43 +27,6 @@ The terminal QR uses explicit black-on-white colors. Server PNG/JPEG QR images a
 
 An expired session renews itself from the key saved at login, without another QR code. If the server refuses the renewal, for example after another login replaced this one, run `login` again.
 
-## Terminal interface
-
-The conversation list stays visible and the message box stays focused. Messages have compact sender/time labels and indented wrapped lines. Pinned chats are marked `PIN`; unread counts and terminal notifications indicate incoming messages. Viewed conversations send read-state updates while visible, focused, and scrolled to the bottom.
-
-Reading on another signed-in phone, tablet, or desktop also clears the TUI's unread badges through the reported read boundary. Newer messages remain unread, and archived read controls are reapplied when restoring saved unread state.
-
-The native message timestamp has whole-second precision. Messages in the same second are ordered by WeChat's server sequence within each conversation, when available. Old archives recover this sequence from their stored sync payloads; messages without sequence metadata retain arrival order.
-
-| Action | Key |
-| --- | --- |
-| Switch chats | Up / Down |
-| Scroll messages | PgUp / PgDn |
-| Send | Enter or Ctrl+S |
-| New line | Alt+Enter or Ctrl+J |
-| Search / new chat | Ctrl+K / Ctrl+N |
-| Select a message | Click it |
-| Reply to selected message (latest incoming by default) | Ctrl+R or right-click |
-| Cancel reply | Ctrl+X |
-| View quoted original | Click its quoted preview |
-| Open a link | Click the link or shared-link message |
-| Translate / hide translation | Ctrl+T |
-| Download attachment / view image | Ctrl+O, then select and Enter |
-| Choose device profile | Ctrl+P |
-| Contacts page | Alt+C, or Ctrl+G then C |
-| Optional message details | Ctrl+E |
-| Refresh / retry sync | Alt+S |
-| Restore failed send | Ctrl+Y |
-| Help / quit | Ctrl+G / Ctrl+Q |
-
-Translations use WeChat's authenticated server API, with no separate translation account or API key. English is the default; use `tui --language zh_CN` to change it. Translations appear below the original and are cached privately. Deleted messages are marked and cannot be quoted or translated. Group names use contact and group-member data when available.
-
-Images render as colored terminal blocks. Image and file downloads are supported; files up to 25 MB can be sent with `send --file`. Voice/video downloads and inline image/voice/video uploads are not implemented. On a remote terminal, opening a URL may require your terminal's Ctrl+click support. Quoted replies are implemented but have not yet been tested with a live send.
-
-Drafts stay with each chat and clear immediately when submitted. Failed sends can restore their draft; interrupted sends are never automatically retried because delivery may be uncertain.
-
-The Contacts page searches known contacts and chats by name, remark, alias, or ID. Tab cycles All / People / Groups / Pinned; Enter opens the selected chat. Ctrl+R edits the contact's WeChat remark (Enter saves, empty removes it); Ctrl+P pins or unpins the chat on WeChat. Esc returns to your draft. Changes require a connection and update the display after server acceptance. Contact lookup and an empty update request were tested live; actual remark/pin changes still need live confirmation. Adding/removing friends is not implemented.
-
 ## CLI commands
 
 ```sh
