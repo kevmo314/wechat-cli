@@ -61,9 +61,10 @@ type Host struct {
 	Options
 	config, system map[string]any
 	// The program has its own origin, so the browser keeps it out of the shell.
-	origin, appOrigin string
-	token, asset      string
-	client, phone     *http.Client
+	origin, appOrigin, port string
+	token, asset            string
+	client, phone           *http.Client
+	web                     webViews
 }
 
 // New prepares a program without starting it.
@@ -91,8 +92,9 @@ func (h *Host) Serve(ctx context.Context, ready func(link string)) error {
 }
 
 func (h *Host) listenAt(port int) {
-	h.origin = fmt.Sprintf("http://127.0.0.1:%d", port)
-	h.appOrigin = fmt.Sprintf("http://%s.localhost:%d", h.Program.AppID, port)
+	h.port = fmt.Sprintf(":%d", port)
+	h.origin = "http://127.0.0.1" + h.port
+	h.appOrigin = "http://" + h.Program.AppID + ".localhost" + h.port
 	h.token, h.asset = rand.Text(), rand.Text()
 }
 
@@ -143,6 +145,10 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case h.origin:
 	default:
+		if server := h.webViewServer(r.Host); server != "" {
+			h.serveWebView(w, r, server)
+			return
+		}
 		http.Error(w, "unknown host", http.StatusForbidden)
 		return
 	}
@@ -162,7 +168,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; frame-src "+h.appOrigin+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; frame-src "+h.appOrigin+" http://*.localhost"+h.port+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	data, _ := web.ReadFile("web/" + name)
 	h.write(w, name, data)
 }
@@ -255,6 +261,12 @@ func (h *Host) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
 		}
 		if err = decoder.Decode(&body); err == nil {
 			err = h.Jar.set(h.Program.AppID, body.Key, body.Value)
+		}
+	case "webview":
+		var body struct{ URL string }
+		if err = decoder.Decode(&body); err == nil {
+			body.URL, err = h.webViewURL(body.URL)
+			result = map[string]string{"url": body.URL}
 		}
 	case "request":
 		var body apiCall

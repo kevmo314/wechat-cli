@@ -30,10 +30,10 @@ func TestMiniProgramSearchDecode(t *testing.T) {
 func TestMiniProgramInfoDecode(t *testing.T) {
 	entry := func(key, value string) []byte { return pb(3, message(pb(1, []byte(key)), pb(2, []byte(value)))) }
 	response := message(entry("NickName", "Demo"), entry("UserName", "gh_0123456789ab@app"),
-		entry("WxaAppInfo", `{"Appid":"wx0123456789abcdef","Network":{"RequestDomain":["https://example.test"]}}`),
+		entry("WxaAppInfo", `{"Appid":"wx0123456789abcdef","Network":{"RequestDomain":["https://example.test"],"BizDomain":["https://web.example.test"]}}`),
 		entry("WxaAppVersionInfo", `{"AppVersion":9,"VersionMD5":"abc"}`))
 	p, err := decodeMiniProgramInfo(response)
-	if err != nil || p.AppID != "wx0123456789abcdef" || p.Version != 9 || p.PackageMD5 != "abc" || len(p.RequestDomains) != 1 {
+	if err != nil || p.AppID != "wx0123456789abcdef" || p.Version != 9 || p.PackageMD5 != "abc" || len(p.RequestDomains) != 1 || len(p.WebDomains) != 1 {
 		t.Fatalf("unexpected info: %+v %v", p, err)
 	}
 	if _, err = decodeMiniProgramInfo(nil); err == nil {
