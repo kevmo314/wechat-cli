@@ -1,5 +1,7 @@
 # wechat-cli
 
+English | [简体中文](README.zh-CN.md)
+
 A standalone Go terminal client for personal WeChat messages. Run `wechat` to open the TUI, or use individual CLI commands. It connects directly through the native protocol; no WeChat desktop app or bridge service is required. The original [bot backend](docs/ilink.md) remains available with `--backend ilink`.
 
 ![WeChat TUI showing pinned chats, unread counts, replies, links, and inline translation](docs/images/tui.png)
