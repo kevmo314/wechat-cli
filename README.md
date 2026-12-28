@@ -69,6 +69,7 @@ The Contacts page searches known contacts and chats by name, remark, alias, or I
 ```sh
 ./bin/wechat status
 ./bin/wechat read --follow
+./bin/wechat install
 ./bin/wechat history --limit 50
 ./bin/wechat contacts
 ./bin/wechat send --to RECIPIENT_ID --text 'Hello!'
@@ -85,7 +86,19 @@ The Contacts page searches known contacts and chats by name, remark, alias, or I
 
 Use `--help` on a command for options. `wait` returns the next new incoming message and works alongside the TUI by observing its sync journal. With no reader running, it performs sync itself. A timeout exits unsuccessfully. `read` drains available sync pages; `--follow` continues polling. `read --json` and `history` emit one message per JSON line.
 
-**History scope:** initial desktop and tablet sync returned existing messages, but this does not establish access to all conversations or all historical messages. `history` reads only this CLI's archive. Phone migration/backup and official desktop database import are not implemented.
+**History scope:** WeChat's server returned only about the last 24 hours of messages in testing, even when given an older sync cursor. Messages that arrive while nothing is synchronizing for longer than that cannot be fetched later, so install the background service to keep a complete archive. `history` reads only this CLI's archive. Phone migration/backup and official desktop database import are not implemented.
+
+## Background service
+
+```sh
+./bin/wechat install                 # poll every minute
+./bin/wechat install --interval 5m   # change the interval
+./bin/wechat uninstall               # keeps the login and archive
+```
+
+`install` creates and starts a systemd user service on Linux or a launchd agent on macOS (not yet tested on a Mac). It polls the profile selected when you ran it; there is one service per user, and installing again replaces it. The service runs the binary at its current path, so reinstall if you move it. Windows is not supported; run `wechat daemon` yourself instead.
+
+The daemon takes the reader lock only while fetching, so the TUI and other commands work alongside it, and it skips polls while they synchronize. An open TUI therefore still receives messages itself. Errors are retried with increasing delays of up to 30 minutes (or the poll interval, if longer), including after an expired login. Logs contain message counts, not message text. On Linux, the service stops when you log out of the computer unless you run `loginctl enable-linger`.
 
 ## State and concurrency
 

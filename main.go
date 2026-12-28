@@ -32,6 +32,9 @@ Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|table
   attachment --id ID [--output FILE] [--preview]  Download / preview an attachment
   wait     [--timeout 5m] [--json] [--from ID]  Wait for a new incoming message
   read     [--follow] [--json]             Synchronize available messages
+  install  [--interval 1m]               Archive messages with a background service
+  uninstall                              Remove the background service
+  daemon   [--interval 1m]               Poll in the foreground, as the service does
   send     --to USER [--text TEXT | --stdin | --file PATH]
   contacts                               List users seen by read
   history  [--limit N]                    Browse the native local archive

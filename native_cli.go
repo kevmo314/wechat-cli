@@ -192,6 +192,12 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 		return attachmentCommand(ctx, store, args)
 	case "wait":
 		return waitMessage(ctx, store, args)
+	case "daemon":
+		return daemonCommand(ctx, store, s, args)
+	case "install":
+		return installCommand(ctx, store, s, args)
+	case "uninstall":
+		return uninstallCommand(ctx, args)
 	case "read":
 		return nativeRead(ctx, store, s, args)
 	case "send":

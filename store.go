@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/gofrs/flock"
 )
@@ -77,7 +78,23 @@ func (s Store) update(fn func(*State) error) error {
 	}
 	return os.Rename(f.Name(), filepath.Join(s.Dir, "state.json"))
 }
+
+var errReaderBusy = errors.New("another read/login/logout command is running for this config directory")
+
+// readerLockWait outlasts a typical background daemon poll.
+var readerLockWait = 5 * time.Second
+
 func (s Store) readerLock() (*flock.Flock, error) {
+	deadline := time.Now().Add(readerLockWait)
+	for {
+		lock, err := s.tryReaderLock()
+		if !errors.Is(err, errReaderBusy) || !time.Now().Before(deadline) {
+			return lock, err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+func (s Store) tryReaderLock() (*flock.Flock, error) {
 	if err := s.init(); err != nil {
 		return nil, err
 	}
@@ -89,7 +106,7 @@ func (s Store) readerLock() (*flock.Flock, error) {
 	}
 	if !ok {
 		lock.Close()
-		return nil, errors.New("another read/login/logout command is running for this config directory")
+		return nil, errReaderBusy
 	}
 	return lock, nil
 }
