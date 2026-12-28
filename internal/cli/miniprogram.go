@@ -306,6 +306,13 @@ func runMiniProgram(ctx context.Context, s nativeStore, args []string) error {
 			})
 			return code, err
 		}
+		options.Phones = func(ctx context.Context) (phones []wechat.MiniProgramPhone, err error) {
+			err = withNativeSession(ctx, s, func(session *wechat.Session, account *wechat.Account) error {
+				phones, err = session.MiniProgramPhones(ctx, account, program.AppID)
+				return err
+			})
+			return phones, err
+		}
 		options.PhoneSession = func(ctx context.Context) (id string, err error) {
 			err = withNativeSession(ctx, s, func(session *wechat.Session, account *wechat.Account) error {
 				id, err = session.MiniProgramPhoneSession(ctx, account, program.AppID)

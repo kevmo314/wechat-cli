@@ -48,6 +48,8 @@ type Options struct {
 	Jar      Jar
 	// Login returns a wx.login code; nil turns sign-in off.
 	Login func(context.Context) (string, error)
+	// Phones lists the numbers the user can share; nil shares none.
+	Phones func(context.Context) ([]wechat.MiniProgramPhone, error)
 	// PhoneSession and ShowPaymentQR let the user pay with their phone. Nil
 	// turns payments off.
 	PhoneSession  func(context.Context) (string, error)
@@ -249,6 +251,12 @@ func (h *Host) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
 		var code string
 		code, err = h.Login(r.Context())
 		result = map[string]string{"code": code}
+	case "phones":
+		if h.Phones == nil {
+			err = errors.New("sign-in is turned off")
+			break
+		}
+		result, err = h.Phones(r.Context())
 	case "pay":
 		var args json.RawMessage
 		if err = decoder.Decode(&args); err == nil {

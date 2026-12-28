@@ -173,6 +173,7 @@ the authenticated shortlink:
 | `mmbiz-bin/wxaattr/wxaattrsync` | 1151 | Name, owner, version and allowed servers |
 | `mmbiz-bin/wxaapp/getwxacdndownloadurl` | 1139 | Temporary address of the released `wxapkg` |
 | `mmbiz-bin/js-login` | 1029 | Single-use `wx.login` code |
+| `mmbiz-bin/wxaapp/customphone/getallphone` | 2536 | Numbers `getPhoneNumber` can share: the hidden form and the program's code for each |
 | `mmbiz-bin/wxaattr/launchwxaapp` | 1122 | Launch; field 5 has the base library's URL, MD5 and version |
 | `mmbiz-bin/wxabusiness/getruntimesession` | 3540 | Session for passing a call to the phone |
 
