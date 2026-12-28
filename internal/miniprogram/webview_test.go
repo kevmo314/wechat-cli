@@ -145,3 +145,23 @@ func TestWebView(t *testing.T) {
 		t.Errorf("a web page used the API: %d", w.Code)
 	}
 }
+
+func TestRealLocation(t *testing.T) {
+	seen := func(name string) string { return "(globalThis.__wechatLocation?.(" + name + ")??" + name + ")" }
+	for script, want := range map[string]string{
+		`["https://a"].includes(location.origin)`:                        `["https://a"].includes(` + seen("location") + `.origin)`,
+		`x=window.location.host+location.hostname`:                       `x=` + seen("window.location") + `.host+` + seen("location") + `.hostname`,
+		`if(location.host==="a")b`:                                       `if(` + seen("location") + `.host==="a")b`,
+		`location.protocol+"//"`:                                         seen("location") + `.protocol+"//"`,
+		`location.host = "a"`:                                            `location.host = "a"`,
+		`r.location.origin;mylocation.host;location.hosts;location.href`: `r.location.origin;mylocation.host;location.hosts;location.href`,
+	} {
+		if got := string(realLocation([]byte(script))); got != want {
+			t.Errorf("%s: got %s, want %s", script, got, want)
+		}
+	}
+	tag := `<script src="/a.js" integrity="sha256-x" crossorigin></script><link integrity="y">`
+	if got := string(scriptHash.ReplaceAll([]byte(tag), []byte("$1"))); got != `<script src="/a.js" crossorigin></script><link integrity="y">` {
+		t.Errorf("got %s", got)
+	}
+}
