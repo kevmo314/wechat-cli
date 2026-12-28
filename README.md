@@ -6,8 +6,6 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 
 *Actual TUI rendered with fictional conversations in offline mode.*
 
-**Experimental:** tablet login and message sync have been tested, with the other clients remaining signed in on the tested account. Desktop login may replace another desktop session. The phone profile has passed QR request/poll tests; full phone login remains untested and may replace your phone session.
-
 ## Install
 
 With Go 1.25 or newer:
