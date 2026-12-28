@@ -27,6 +27,7 @@ const (
   recent [--limit 10] [--json]                List recently used mini programs
   info   --app APP [--json]                   Show details and the servers it calls
   open   --app APP [--to ID] [--page PATH]    Send a card to tap on your phone
+  run    --app APP [--jar FILE] [--no-login]  Run it in your browser
   login  --app APP                            Print a single-use wx.login code
   fetch  --app APP --output DIR               Download and unpack its code
 
@@ -65,6 +66,9 @@ func miniProgramCommand(ctx context.Context, s nativeStore, args []string) error
 		return nil
 	}
 	command := args[0]
+	if command == "run" {
+		return runMiniProgram(ctx, s, args[1:])
+	}
 	f := flags("miniprogram " + command)
 	var query, app, to, page, output string
 	var limit int
@@ -247,7 +251,7 @@ func printMiniProgram(program native.MiniProgram, full bool) {
 
 func miniProgramPackageHost(address *url.URL) bool {
 	host := address.Hostname()
-	return address.Scheme == "https" && address.User == nil && (strings.HasSuffix(host, ".qq.com") || strings.HasSuffix(host, ".qq.com.cn"))
+	return address.Scheme == "https" && address.User == nil && (host == "res.servicewechat.com" || strings.HasSuffix(host, ".qq.com") || strings.HasSuffix(host, ".qq.com.cn"))
 }
 
 func downloadMiniProgram(ctx context.Context, address, checksum string) ([]byte, error) {

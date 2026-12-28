@@ -110,3 +110,13 @@ func TestMiniProgramRejectsInvalidIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeMiniProgramLibrary(t *testing.T) {
+	url, sum, err := decodeMiniProgramLibrary(pb(5, message(pb(2, []byte("https://example.com/1.wxapkg")), pb(3, []byte("sum")))))
+	if err != nil || url != "https://example.com/1.wxapkg" || sum != "sum" {
+		t.Fatalf("%q, %q, %v", url, sum, err)
+	}
+	if _, _, err = decodeMiniProgramLibrary(nil); err == nil {
+		t.Fatal("accepted a reply without a library")
+	}
+}

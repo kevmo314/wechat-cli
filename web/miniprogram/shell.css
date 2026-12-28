@@ -1,0 +1,21 @@
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:#eceae6;color:#222}
+main{min-height:100vh;display:flex;gap:32px;align-items:center;justify-content:center;padding:24px;flex-wrap:wrap}
+#phone{position:relative;width:390px;height:844px;background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 8px 40px #0003;display:flex;flex-direction:column}
+#nav{height:91px;padding-top:47px;display:flex;align-items:center;justify-content:center;flex:none;font-weight:600}
+#nav[hidden]{display:none}
+#back{position:absolute;left:8px;font-size:28px;border:0;background:none;color:inherit;width:44px;height:44px}
+#pages{position:relative;flex:1}
+#pages iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#tabs{display:flex;height:56px;flex:none;border-top:1px solid #0002}
+#tabs[hidden]{display:none}
+#tabs button{flex:1;border:0;background:none;font-size:11px;color:inherit}
+#tabs img{display:block;width:26px;height:26px;margin:0 auto 2px}
+#toast{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#000c;color:#fff;padding:14px 18px;border-radius:8px;max-width:70%;text-align:center}
+dialog{border:0;border-radius:12px;width:300px;text-align:center}
+dialog h2{font-size:17px}dialog p{white-space:pre-wrap;color:#555}
+dialog form{display:flex;flex-wrap:wrap;gap:8px}dialog form button{flex:1 1 40%;padding:10px;border:0;border-radius:8px}
+aside{width:320px}
+aside h1{font-size:20px;margin:0 0 4px}
+#log{font:12px/1.5 ui-monospace,monospace;max-height:560px;overflow:auto;padding-left:28px;overflow-wrap:anywhere}
+#pages .typing{position:absolute;border:0;padding:0;margin:0;outline:0;background:none;resize:none}

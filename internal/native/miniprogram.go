@@ -24,6 +24,8 @@ var (
 	markupTag           = regexp.MustCompile(`<[^>]*>`)
 )
 
+func IsMiniProgramAppID(id string) bool { return miniProgramAppID.MatchString(id) }
+
 type MiniProgram struct {
 	AppID       string `json:"app_id,omitempty"`
 	Username    string `json:"username"`
@@ -309,6 +311,33 @@ func (s *Session) MiniProgramPackageURL(ctx context.Context, a *Account, program
 		err = errors.New("WeChat returned no package address")
 	}
 	return string(url), err
+}
+
+// MiniProgramLaunch opens the program as WeChat does. It returns the address and
+// MD5 of WeChat's own JavaScript, which every program runs on.
+func (s *Session) MiniProgramLaunch(ctx context.Context, a *Account, program MiniProgram) (string, string, error) {
+	response, err := s.miniProgramRequest(ctx, a, 1122, pb(2, []byte(program.AppID)),
+		pb(3, message(pv(1, 0), pv(2, uint64(program.Version)), pv(3, miniProgramScene))), pv(4, 1))
+	if err != nil {
+		return "", "", err
+	}
+	return decodeMiniProgramLibrary(response)
+}
+
+func decodeMiniProgramLibrary(response []byte) (string, string, error) {
+	update, err := optionalBytes(response, 5)
+	if err != nil {
+		return "", "", err
+	}
+	url, err := optionalBytes(update, 2)
+	if err != nil {
+		return "", "", err
+	}
+	sum, err := optionalBytes(update, 3)
+	if err == nil && (len(url) == 0 || len(sum) == 0) {
+		err = errors.New("WeChat returned no base library")
+	}
+	return string(url), string(sum), err
 }
 
 func miniProgramCard(program MiniProgram, path string) (string, error) {
