@@ -10,7 +10,7 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 
 ## Build and login
 
-Requires Go 1.25 or newer. [GitHub Actions](https://github.com/kevmo314/wechat-cli/actions) produces Linux, macOS, and Windows binaries for amd64 and arm64, with checksums.
+Download a Linux, macOS, or Windows binary for amd64 or arm64 from [Releases](https://github.com/kevmo314/wechat-cli/releases), or build with Go 1.25 or newer. Pushing a `vX.Y.Z` tag publishes a release.
 
 ```sh
 go build -o bin/wechat .

@@ -48,6 +48,9 @@ Use --backend ilink for the original ClawBot API and existing bot credentials.
 Native history contains messages synchronized by this client, not all past chats.
 `
 
+// version is set from the tag by the release workflow.
+var version = "dev"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -92,7 +95,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	}
 	if command == "version" {
-		fmt.Println("wechat-cli 0.3.0 (native desktop experimental; iLink compatibility " + protocolVersion + ")")
+		fmt.Println("wechat-cli " + version + " (native desktop experimental; iLink compatibility " + protocolVersion + ")")
 		return nil
 	}
 	store := Store{*dir}
