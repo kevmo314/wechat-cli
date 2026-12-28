@@ -208,18 +208,47 @@ func (h *Host) serveWebView(w http.ResponseWriter, r *http.Request, server strin
 		header.Set("Location", location)
 	}
 	kind, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
-	if kind != "text/html" || r.Method == http.MethodHead {
+	page := kind == "text/html"
+	if !page && !strings.HasSuffix(kind, "/javascript") && !strings.HasSuffix(kind, "/x-javascript") || r.Method == http.MethodHead {
 		w.WriteHeader(response.StatusCode)
 		_, _ = io.Copy(w, response.Body)
 		return
 	}
-	page, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
-	if err != nil || len(page) > maxBody {
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
+	if err != nil || len(body) > maxBody {
 		http.Error(w, "could not read the page from "+server, http.StatusBadGateway)
 		return
 	}
+	body = realLocation(body)
+	if page {
+		body = addWebViewScript(scriptHash.ReplaceAll(body, []byte("$1")))
+	}
 	w.WriteHeader(response.StatusCode)
-	_, _ = w.Write(addWebViewScript(page))
+	_, _ = w.Write(body)
+}
+
+var (
+	locationRead = regexp.MustCompile(`(^|[^\w$.])((?:(?:window|self|globalThis|document)\.)?location)\.(?:origin|protocol|hostname|host)\b`)
+	assignment   = regexp.MustCompile(`^\s*=[^=]`)
+	// Scripts no longer match the hashes that their page lists.
+	scriptHash = regexp.MustCompile(`(?i)(<script\b[^>]*?)\s+integrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
+)
+
+// realLocation makes scripts that ask which site they are on see the real one.
+// Browsers do not let webview.js replace location itself.
+func realLocation(script []byte) []byte {
+	var out []byte
+	last := 0
+	for _, at := range locationRead.FindAllSubmatchIndex(script, -1) {
+		if assignment.Match(script[at[1]:min(len(script), at[1]+64)]) {
+			continue
+		}
+		name := script[at[4]:at[5]]
+		out = append(out, script[last:at[4]]...)
+		out = fmt.Appendf(out, "(globalThis.__wechatLocation?.(%s)??%s)", name, name)
+		last = at[5]
+	}
+	return append(out, script[last:]...)
 }
 
 func addWebViewScript(page []byte) []byte {
