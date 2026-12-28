@@ -242,6 +242,9 @@ func printMiniProgram(program wechat.MiniProgram, full bool) {
 		for _, domain := range program.RequestDomains {
 			fmt.Println("    calls: " + oneLine(domain))
 		}
+		for _, domain := range program.UploadDomains {
+			fmt.Println("    uploads to: " + oneLine(domain))
+		}
 		for _, domain := range program.WebDomains {
 			fmt.Println("    shows: " + oneLine(domain))
 		}

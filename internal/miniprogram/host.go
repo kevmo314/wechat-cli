@@ -299,6 +299,8 @@ type apiCall struct {
 	Text        string
 	Bytes       []byte
 	Timeout     int
+	// Upload checks the program's list for files instead of the one for requests.
+	Upload bool
 }
 type apiReply struct {
 	StatusCode int               `json:"statusCode"`
@@ -356,7 +358,11 @@ func (h *Host) request(ctx context.Context, call apiCall) (apiReply, error) {
 	if err != nil {
 		return reply, errors.New("invalid request")
 	}
-	if !allowedURL(request.URL, h.Program.RequestDomains) {
+	domains := h.Program.RequestDomains
+	if call.Upload {
+		domains = h.Program.UploadDomains
+	}
+	if !allowedURL(request.URL, domains) {
 		return reply, errors.New("url not in domain list")
 	}
 	for key, value := range call.Header {
