@@ -306,6 +306,20 @@ func runMiniProgram(ctx context.Context, s nativeStore, args []string) error {
 			})
 			return code, err
 		}
+		options.PhoneSession = func(ctx context.Context) (id string, err error) {
+			err = withNativeSession(ctx, s, func(session *wechat.Session, account *wechat.Account) error {
+				id, err = session.MiniProgramPhoneSession(ctx, account, program.AppID)
+				return err
+			})
+			return id, err
+		}
+		options.ShowPaymentQR = func(image []byte) error {
+			payload, err := decodeQRImage(image)
+			if err != nil {
+				return err
+			}
+			return printQR(os.Stdout, "Scan this QR code in WeChat to review and pay "+oneLine(program.Name)+":", payload)
+		}
 	}
 	host, err := miniprogram.New(options)
 	if err != nil {
