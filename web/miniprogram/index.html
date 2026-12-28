@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini program</title>
+<link rel="stylesheet" href="/shell.css">
+<main>
+  <section id="phone" aria-label="Mini program">
+    <header id="nav"><button id="back" hidden aria-label="Back">‹</button><span id="title"></span></header>
+    <div id="pages"></div>
+    <nav id="tabs" hidden></nav>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="modal"><h2></h2><p></p><input hidden><form method="dialog"></form></dialog>
+  </section>
+  <aside><h1 id="name">Starting…</h1><p id="status"></p>
+    <details><summary>Activity</summary><ol id="log"></ol></details></aside>
+</main>
+<script src="/shell.js"></script>
+</html>

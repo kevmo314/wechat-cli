@@ -173,7 +173,14 @@ the authenticated shortlink:
 | `mmbiz-bin/wxaattr/wxaattrsync` | 1151 | Name, owner, version and allowed servers |
 | `mmbiz-bin/wxaapp/getwxacdndownloadurl` | 1139 | Temporary address of the released `wxapkg` |
 | `mmbiz-bin/js-login` | 1029 | Single-use `wx.login` code |
-| `mmbiz-bin/wxaattr/launchwxaapp` | 1122 | Accepted, returning permissions and the base library; not used by the CLI |
+| `mmbiz-bin/wxaattr/launchwxaapp` | 1122 | Launch; field 5 has the base library's URL, MD5 and version |
+
+`run` gives WeChat's base library the native interface it expects: `WeixinJSCore`
+(`invokeHandler`, `publishHandler`) in every frame, and `WeixinJSContext` for the
+logic, which creates a second JavaScript global that shares one heap. Nested
+same-origin frames provide that. Native events used are `onSubPackageReady`,
+`onAppRoute`, `onAppRouteDone`, `onRequestTaskStateChange` and `onKeyboard*`.
+Files are in `web/miniprogram/`; tested with base library 3.17.6.
 
 Wire references: [Android message schemas](https://github.com/betteray/WeChat/tree/HEAD/WeChat/Proto/versions),
 [agent-wechat](https://github.com/thisnick/agent-wechat/tree/main/packages/native-client-rust/crates/wechat-protocol), and

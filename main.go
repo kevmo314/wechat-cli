@@ -32,7 +32,7 @@ Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|table
   attachment --id ID [--output FILE] [--preview]  Download / preview an attachment
   wait     [--timeout 5m] [--json] [--from ID]  Wait for a new incoming message
   read     [--follow] [--json]             Synchronize available messages
-  miniprogram search|recent|info|open|login|fetch  Find and use mini programs
+  miniprogram search|recent|info|run|open|login|fetch  Find and use mini programs
   install  [--interval 1m]               Archive messages with a background service
   uninstall                              Remove the background service
   daemon   [--interval 1m]               Poll in the foreground, as the service does
