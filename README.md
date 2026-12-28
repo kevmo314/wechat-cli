@@ -27,30 +27,6 @@ The terminal QR uses explicit black-on-white colors. Server PNG/JPEG QR images a
 
 An expired session renews itself from the key saved at login, without another QR code. If the server refuses the renewal, for example after another login replaced this one, run `login` again.
 
-## CLI commands
-
-```sh
-./bin/wechat status
-./bin/wechat read --follow
-./bin/wechat install
-./bin/wechat history --limit 50
-./bin/wechat contacts
-./bin/wechat send --to RECIPIENT_ID --text 'Hello!'
-./bin/wechat send --to RECIPIENT_ID --file report.pdf
-./bin/wechat send --to RECIPIENT_ID --text 'Reply' --reply-to MESSAGE_ID
-./bin/wechat wait --timeout 60s --json
-./bin/wechat wait --from RECIPIENT_ID --json
-./bin/wechat attachment --id MESSAGE_ID --preview
-./bin/wechat translate --text '你好，世界' --lang en
-./bin/wechat translate --id MESSAGE_ID --lang en
-./bin/wechat mark-read --to RECIPIENT_ID
-./bin/wechat tui --offline
-```
-
-Use `--help` on a command for options. `wait` returns the next new incoming message and works alongside the TUI by observing its sync journal. With no reader running, it performs sync itself. A timeout exits unsuccessfully. `read` drains available sync pages; `--follow` continues polling. `read --json` and `history` emit one message per JSON line.
-
-**History scope:** WeChat's server returned only about the last 24 hours of messages in testing, even when given an older sync cursor. Messages that arrive while nothing is synchronizing for longer than that cannot be fetched later, so install the background service to keep a complete archive. `history` reads only this CLI's archive. Phone migration/backup and official desktop database import are not implemented.
-
 ## Mini program support
 
 ![A coffee shop's menu running in the browser through wechat miniprogram run](docs/images/miniprogram.png)
