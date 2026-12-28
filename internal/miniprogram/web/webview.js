@@ -2,7 +2,7 @@
 // such pages: the bridge that its JS-SDK uses to reach the mini program.
 settings => {
   "use strict";
-  const {remote, shell, agent} = settings;
+  const {remote, sites, shell, agent} = settings;
   const calls = new Map();
   let next = 1;
   const send = m => parent.postMessage({webview: m}, shell);
@@ -19,8 +19,8 @@ settings => {
     call(name) { this.invoke(name); },
     on() {}, log() {},
   };
-  // A page may name its own server in full; that is this origin here.
-  const here = url => { const u = new URL(url, document.baseURI); return u.origin === remote ? location.origin + u.pathname + u.search + u.hash : url; };
+  // A page may name its own server in full, or another of the program's sites.
+  const here = url => { const u = new URL(url, document.baseURI), local = u.origin === remote ? location.origin : sites[u.origin]; return local ? local + u.pathname + u.search + u.hash : url; };
   const {fetch} = window, {open} = XMLHttpRequest.prototype;
   window.fetch = (input, init) => fetch(input instanceof Request ? input.url === here(input.url) ? input : new Request(here(input.url), input) : here(input), init);
   XMLHttpRequest.prototype.open = function (method, url, ...rest) { return open.call(this, method, here(url), ...rest); };
