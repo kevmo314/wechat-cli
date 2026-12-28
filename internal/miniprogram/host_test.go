@@ -244,6 +244,16 @@ func TestRequest(t *testing.T) {
 	if want := "POST text https://servicewechat.com/" + testMiniProgram + "/7/page-frame.html 5"; reply.StatusCode != http.StatusTeapot || reply.Header["X-Seen"] != want || string(reply.Body) != "\x00\xff" {
 		t.Fatalf("reply = %+v", reply)
 	}
+	// Files have a server list of their own.
+	call.Upload = true
+	if _, err = h.request(t.Context(), call); err == nil || !strings.Contains(err.Error(), "domain list") {
+		t.Fatalf("uploaded to a server that takes only requests: %v", err)
+	}
+	h.Program.UploadDomains = []string{server.URL}
+	if _, err = h.request(t.Context(), call); err != nil {
+		t.Fatalf("could not upload: %v", err)
+	}
+	call.Upload = false
 	call.URL = server.URL + "/away"
 	if _, err = h.request(t.Context(), call); err == nil || !strings.Contains(err.Error(), "outside the program's list") {
 		t.Fatalf("followed a redirect: %v", err)

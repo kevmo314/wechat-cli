@@ -58,13 +58,13 @@ function close(view) { views.delete(view.id); view.frame.remove(); view.web?.fra
 let toastTimer, asking = Promise.resolve();
 function toast(text, duration) { clearTimeout(toastTimer); $("toast").textContent = text; $("toast").hidden = !text; if (duration) toastTimer = setTimeout(() => $("toast").hidden = true, duration); }
 // One dialog at a time, so a program cannot replace an open question.
-function ask({title, text, buttons, input, opened}) {
+function ask({title, text, buttons, input, files, opened}) {
   return asking = asking.then(() => new Promise(resolve => {
     const d = $("modal"), form = d.querySelector("form"), field = d.querySelector("input");
     d.querySelector("h2").textContent = title || ""; d.querySelector("p").textContent = text || "";
-    field.hidden = input === undefined; field.value = input || "";
+    field.hidden = input === undefined && !files; field.type = files ? "file" : "text"; field.accept = files?.accept || ""; field.multiple = !!files?.multiple; field.value = input || "";
     form.replaceChildren(...buttons.map((label, i) => { const b = document.createElement("button"); b.textContent = label; b.value = i; return b; }));
-    const closed = () => { d.onclose = null; resolve({index: d.returnValue === "" ? -1 : Number(d.returnValue), value: field.value}); };
+    const closed = () => { d.onclose = null; resolve({index: d.returnValue === "" ? -1 : Number(d.returnValue), value: field.value, files: [...field.files || []]}); };
     d.returnValue = ""; d.onclose = closed;
     d.showModal();
     // Closes this dialog only, never one that opened after it.
@@ -73,6 +73,7 @@ function ask({title, text, buttons, input, opened}) {
 }
 
 let typing = null, nextInput = 1;
+const chosen = new Map(); // files the user picked, by the path the program knows
 const kept = new Map(), unsupported = new Set();
 const quiet = /^(report|adDataReport|private_|traceEvent|logger|log$|setWebviewPreload|preload|notify|updatePerf|onPage|webVitals|initReady|initRenderDone|operateWXData|operateRealtimeData|updateTranslate|getGlobal|setGlobal|removeGlobal|noticePerf|sendReady)/i;
 const native = {
@@ -137,6 +138,17 @@ const native = {
     return {};
   },
   removeHTMLWebView(a, view) { if (view.web?.id === a.htmlId) { view.web.frame.remove(); view.web = null; } return {}; },
+  // The program can read only the files picked here, and only by uploading them.
+  async chooseMessageFile(a) {
+    const accept = (a.extension || []).map(e => "." + String(e).replace(/^\./, "")).join() || {image: "image/*", video: "video/*"}[a.type] || "";
+    const r = await ask({title: "Choose a file for " + app.name, text: "The program may upload it to its servers.", files: {accept, multiple: a.count > 1}, buttons: ["Cancel", "Choose"]});
+    if (r.index !== 1 || !r.files.length) throw Error("cancel");
+    return {tempFiles: r.files.slice(0, a.count || 100).map(file => {
+      const path = `wxfile://tmp_${crypto.randomUUID()}${file.name.match(/\.\w+$/)?.[0] || ""}`;
+      chosen.set(path, file);
+      return {path, name: file.name, size: file.size, time: Math.floor(file.lastModified / 1000), type: /^(image|video)\//.exec(file.type)?.[1] || "file"};
+    })};
+  },
   hideKeyboard() { typing?.done(); return {}; },
   setKeyboardValue(a) { if (typing && typing.id === Number(a.inputId)) { typing.field.value = a.value ?? ""; if (a.cursor >= 0) typing.field.setSelectionRange(a.cursor, a.cursor); } return {}; },
   updateInput(a) { return a.value === undefined ? {} : native.setKeyboardValue(a); },
@@ -199,12 +211,30 @@ async function invoke(port, m, view) {
 
 // Programs name their own addresses, so this is a best effort.
 const buys = a => !/^(GET|HEAD|OPTIONS)$/i.test(a.method || "GET") && /order|pay|trade|checkout|purchase/i.test(String(a.url).split("?")[0].replace(/^\w+:\/\/[^/]*/, ""));
+async function upload(a) {
+  const file = chosen.get(a.filePath);
+  if (!file) throw Error("file not found");
+  if (file.size > 20 << 20) throw Error("file is larger than 20 MB");
+  const form = new FormData();
+  for (const [key, value] of Object.entries(a.formData || {})) form.append(key, value);
+  form.append(a.name, file, file.name);
+  const body = new Response(form), header = Object.fromEntries(Object.entries(a.header || {}).filter(([key]) => !/^content-type$/i.test(key)));
+  header["Content-Type"] = body.headers.get("Content-Type");
+  const bytes = await new Promise(async (resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(",")[1]); reader.onerror = () => reject(reader.error); reader.readAsDataURL(await body.blob()); });
+  return api("request", {url: a.url, method: "POST", header, bytes, timeout: a.timeout, upload: true});
+}
 async function task(m) {
   const name = `on${m.type}TaskStateChange`, key = m.type.toLowerCase() + "TaskId";
   const done = data => tell(service, name, {[key]: m.id, ...data});
   try {
-    if (m.type !== "Request") throw Error("not supported");
     const a = m.args;
+    if (m.type === "Upload") {
+      const r = await upload(a);
+      log(`${r.statusCode} upload ${a.url.split("?")[0]}`);
+      done({state: "success", statusCode: r.statusCode, header: r.header, data: new TextDecoder().decode(Uint8Array.from(atob(r.body), c => c.charCodeAt(0)))});
+      return;
+    }
+    if (m.type !== "Request") throw Error("not supported");
     if (buys(a) && (await ask({title: "Send this to " + app.name + "?", text: "This may place or change a real order.\n\n" + a.method.toUpperCase() + " " + String(a.url).split("?")[0], buttons: ["Cancel", "Send"]})).index !== 1) throw Error("canceled by user");
     const r = await api("request", {url: a.url, method: a.method, header: a.header, text: typeof a.data === "string" ? a.data : "", bytes: a.__nativeBuffers__?.find(b => b.key === "data")?.base64, timeout: a.timeout});
     log(`${r.statusCode} ${a.method || "GET"} ${a.url.split("?")[0]}`);
