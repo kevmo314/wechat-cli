@@ -1,7 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id), token = location.hash.slice(1);
-const api = async (name, body = {}) => {
-  const r = await fetch("/api/" + name, {method: "POST", headers: {"X-Token": token, "Content-Type": "application/json"}, body: JSON.stringify(body)});
+const api = async (name, body = {}, signal) => {
+  const r = await fetch("/api/" + name, {method: "POST", headers: {"X-Token": token, "Content-Type": "application/json"}, body: JSON.stringify(body), signal});
   if (!r.ok) throw Error((await r.text()).trim());
   return r.json();
 };
@@ -58,14 +58,17 @@ function close(view) { views.delete(view.id); view.frame.remove(); if (hidden.ge
 let toastTimer, asking = Promise.resolve();
 function toast(text, duration) { clearTimeout(toastTimer); $("toast").textContent = text; $("toast").hidden = !text; if (duration) toastTimer = setTimeout(() => $("toast").hidden = true, duration); }
 // One dialog at a time, so a program cannot replace an open question.
-function ask({title, text, buttons, input}) {
+function ask({title, text, buttons, input, opened}) {
   return asking = asking.then(() => new Promise(resolve => {
     const d = $("modal"), form = d.querySelector("form"), field = d.querySelector("input");
     d.querySelector("h2").textContent = title || ""; d.querySelector("p").textContent = text || "";
     field.hidden = input === undefined; field.value = input || "";
     form.replaceChildren(...buttons.map((label, i) => { const b = document.createElement("button"); b.textContent = label; b.value = i; return b; }));
-    d.returnValue = ""; d.onclose = () => resolve({index: d.returnValue === "" ? -1 : Number(d.returnValue), value: field.value});
+    const closed = () => { d.onclose = null; resolve({index: d.returnValue === "" ? -1 : Number(d.returnValue), value: field.value}); };
+    d.returnValue = ""; d.onclose = closed;
     d.showModal();
+    // Closes this dialog only, never one that opened after it.
+    opened?.(() => { if (d.onclose === closed) d.close(); });
   }));
 }
 
@@ -118,6 +121,15 @@ const native = {
   getGlobalStorage: a => { if (!kept.has(a.key)) throw Error("data not found"); return kept.get(a.key); },
   setGlobalStorage: a => { kept.set(a.key, {data: a.data, dataType: a.dataType}); return {}; },
   login: () => api("login"),
+  // The QR code is in the terminal; the payment itself happens on the phone.
+  async requestPayment(a) {
+    if (!app.pay) throw Error("not supported");
+    const stop = new AbortController();
+    let paid;
+    await ask({title: "Pay with your phone", text: "Scan the QR code in your terminal with WeChat.", buttons: ["Cancel"], opened: close => { paid = api("pay", a, stop.signal); paid.then(close, close); }});
+    stop.abort();
+    try { return await paid; } catch (e) { throw e.name === "AbortError" ? Error("cancel") : e; }
+  },
   getMenuButtonBoundingClientRect: () => ({width: 87, height: 32, left: 293, right: 380, top: 30, bottom: 62}),
   removeGlobalStorage: a => { kept.delete(a.key); return {}; },
   refreshSession: () => ({expireIn: 7200}),
@@ -211,7 +223,7 @@ $("back").onclick = () => { try { native.navigateBack(); } catch {} };
 (async () => {
   app = await api("start");
   document.title = $("name").textContent = app.name;
-  $("status").textContent = `Version ${app.version}. ${app.login ? "Signs in as you." : "Sign-in is off."} No payments.`;
+  $("status").textContent = `Version ${app.version}. ${app.login ? "Signs in as you." : "Sign-in is off."}${app.pay ? "" : " No payments."}`;
   const list = app.config.tabBar?.list || [];
   $("tabs").append(...list.map(t => { const b = document.createElement("button"); if (t.iconData) { const i = new Image(); i.src = "data:image/png;base64," + t.iconData; b.append(i); } b.append(t.text); b.onclick = () => native.switchTab({url: t.pagePath}); return b; }));
   const f = document.createElement("iframe");
