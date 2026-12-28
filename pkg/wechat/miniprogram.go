@@ -350,6 +350,23 @@ func decodeMiniProgramPhones(response []byte) ([]MiniProgramPhone, error) {
 	return phones, nil
 }
 
+// MiniProgramPhoneSession starts a session through which a program running here
+// can ask the user's phone to do something, such as approve a payment.
+func (s *Session) MiniProgramPhoneSession(ctx context.Context, a *Account, appID string) (string, error) {
+	if !miniProgramAppID.MatchString(appID) {
+		return "", errors.New("expected a mini program AppID (wx…)")
+	}
+	response, err := s.miniProgramRequest(ctx, a, 3540, pb(2, []byte(appID)), pv(3, 0))
+	if err != nil {
+		return "", err
+	}
+	id, err := optionalBytes(response, 2)
+	if err == nil && len(id) == 0 {
+		err = errors.New("WeChat returned no phone session")
+	}
+	return string(id), err
+}
+
 // MiniProgramPackageURL returns a temporary address for the whole package.
 func (s *Session) MiniProgramPackageURL(ctx context.Context, a *Account, program MiniProgram) (string, error) {
 	if program.Version == 0 || program.PackageMD5 == "" {

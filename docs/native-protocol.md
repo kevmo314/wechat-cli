@@ -175,6 +175,7 @@ the authenticated shortlink:
 | `mmbiz-bin/js-login` | 1029 | Single-use `wx.login` code |
 | `mmbiz-bin/wxaapp/customphone/getallphone` | 2536 | Numbers `getPhoneNumber` can share: the hidden form and the program's code for each |
 | `mmbiz-bin/wxaattr/launchwxaapp` | 1122 | Launch; field 5 has the base library's URL, MD5 and version |
+| `mmbiz-bin/wxabusiness/getruntimesession` | 3540 | Session for passing a call to the phone |
 
 `run` gives WeChat's base library the native interface it expects: `WeixinJSCore`
 (`invokeHandler`, `publishHandler`) in every frame, and `WeixinJSContext` for the
@@ -182,6 +183,12 @@ logic, which creates a second JavaScript global that shares one heap. Nested
 same-origin frames provide that. Native events used are `onSubPackageReady`,
 `onAppRoute`, `onAppRouteDone`, `onRequestTaskStateChange` and `onKeyboard*`.
 Files are in `internal/miniprogram/web/`; tested with base library 3.17.6.
+
+`wx.requestPayment` is passed to the phone the way the base library does on other
+devices. The session above and the call go to `open.weixin.qq.com/wxaruntime/getuuid`,
+`getqrcode` returns the QR code, and `lp.open.weixin.qq.com/wxaruntime/qrconnect` is
+polled: 408 waiting, 404 scanned, 405 finished with the phone's answer, 403 cancelled,
+402 expired. Tested up to the QR code and cancelling; no payment has been made.
 
 Wire references: [Android message schemas](https://github.com/betteray/WeChat/tree/HEAD/WeChat/Proto/versions),
 [agent-wechat](https://github.com/thisnick/agent-wechat/tree/main/packages/native-client-rust/crates/wechat-protocol), and

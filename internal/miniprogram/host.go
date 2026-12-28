@@ -50,6 +50,10 @@ type Options struct {
 	Login func(context.Context) (string, error)
 	// Phones lists the numbers the user can share; nil shares none.
 	Phones func(context.Context) ([]wechat.MiniProgramPhone, error)
+	// PhoneSession and ShowPaymentQR let the user pay with their phone. Nil
+	// turns payments off.
+	PhoneSession  func(context.Context) (string, error)
+	ShowPaymentQR func(image []byte) error
 }
 
 // Host runs one mini program for one browser. The program's code lives in
@@ -61,13 +65,13 @@ type Host struct {
 	// The program has its own origin, so the browser keeps it out of the shell.
 	origin, appOrigin, port string
 	token, asset            string
-	client                  *http.Client
+	client, phone           *http.Client
 	web                     webViews
 }
 
 // New prepares a program without starting it.
 func New(options Options) (*Host, error) {
-	h := &Host{Options: options, client: newClient(options.Program.RequestDomains)}
+	h := &Host{Options: options, client: newClient(options.Program.RequestDomains), phone: &http.Client{Timeout: time.Minute}}
 	return h, h.configure()
 }
 
@@ -238,7 +242,7 @@ func (h *Host) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
 		if saved, err = h.Jar.read(); err != nil {
 			break
 		}
-		result = map[string]any{"name": h.Program.Name, "version": h.Program.Version, "config": h.config, "base": h.appOrigin + "/" + h.asset + "/", "storage": saved[h.Program.AppID], "location": h.Location, "login": h.Login != nil}
+		result = map[string]any{"name": h.Program.Name, "version": h.Program.Version, "config": h.config, "base": h.appOrigin + "/" + h.asset + "/", "storage": saved[h.Program.AppID], "location": h.Location, "login": h.Login != nil, "pay": h.PhoneSession != nil}
 	case "login":
 		if h.Login == nil {
 			err = errors.New("sign-in is turned off")
@@ -253,6 +257,11 @@ func (h *Host) serveAPI(w http.ResponseWriter, r *http.Request, name string) {
 			break
 		}
 		result, err = h.Phones(r.Context())
+	case "pay":
+		var args json.RawMessage
+		if err = decoder.Decode(&args); err == nil {
+			result, err = h.pay(r.Context(), args)
+		}
 	case "storage":
 		var body struct {
 			Key   string
