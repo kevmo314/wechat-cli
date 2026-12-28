@@ -23,7 +23,7 @@ Run `wechat --help` for the other commands. Prebuilt binaries are on the [Releas
 
 ## Mini program support
 
-![A coffee shop's menu running in the browser through wechat miniprogram run](docs/images/miniprogram.png)
+<img src="docs/images/miniprogram.png" width="330" alt="A coffee shop's menu running in the browser through wechat miniprogram run">
 
 *Manner Coffee's mini program, opened with `wechat miniprogram run`.*
 
