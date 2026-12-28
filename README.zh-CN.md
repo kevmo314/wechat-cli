@@ -14,6 +14,8 @@
 go install github.com/kevmo314/wechat-cli/cmd/wechat@latest
 ```
 
+或者从 [Releases](https://github.com/kevmo314/wechat-cli/releases) 下载安装，无需 Go。
+
 然后用手机扫描二维码登录，并打开客户端：
 
 ```sh
@@ -21,7 +23,7 @@ wechat --profile tablet login
 wechat --profile tablet
 ```
 
-运行 `wechat --help` 查看其他命令。预编译的二进制文件可在 [Releases](https://github.com/kevmo314/wechat-cli/releases) 页面下载。
+运行 `wechat --help` 查看其他命令。
 
 ## 小程序支持
 

@@ -14,6 +14,8 @@ A standalone Go terminal client for personal WeChat messages. Run `wechat` to op
 go install github.com/kevmo314/wechat-cli/cmd/wechat@latest
 ```
 
+Or install from [releases](https://github.com/kevmo314/wechat-cli/releases), no Go needed.
+
 Then log in by scanning the QR code with your phone, and open the client:
 
 ```sh
@@ -21,7 +23,7 @@ wechat --profile tablet login
 wechat --profile tablet
 ```
 
-Run `wechat --help` for the other commands. Prebuilt binaries are on the [Releases](https://github.com/kevmo314/wechat-cli/releases) page.
+Run `wechat --help` for the other commands.
 
 ## Mini program support
 
