@@ -267,17 +267,17 @@ func (h *miniProgramHost) configure(page string) error {
 	for key := range values {
 		query[key] = values.Get(key)
 	}
-	insets := map[string]any{"left": 0, "right": 390, "top": 47, "bottom": 810, "width": 390, "height": 763}
+	insets := map[string]any{"left": 0, "right": 390, "top": 24, "bottom": 844, "width": 390, "height": 820}
 	h.system = map[string]any{
 		"brand": "Google", "model": "Pixel 8", "system": "Android 14", "platform": "android", "language": "zh_CN", "version": "8.0.55", "SDKVersion": "3.17.6",
-		"screenWidth": 390, "screenHeight": 844, "windowWidth": 390, "windowHeight": 844, "pixelRatio": 3, "devicePixelRatio": 3, "statusBarHeight": 47,
+		"screenWidth": 390, "screenHeight": 844, "windowWidth": 390, "windowHeight": 844, "pixelRatio": 3, "devicePixelRatio": 3, "statusBarHeight": 24,
 		"fontSizeSetting": 16, "benchmarkLevel": 30, "theme": "light", "deviceOrientation": "portrait", "safeArea": insets,
 		"locationEnabled": h.location != nil, "wifiEnabled": true, "bluetoothEnabled": false, "locationAuthorized": h.location != nil, "host": map[string]any{"env": "WeChat", "appId": ""},
 	}
 	launch := map[string]any{"path": strings.TrimSuffix(entry, ".html"), "query": query, "scene": 1001, "mode": "default", "referrerInfo": map[string]any{}, "apiCategory": "default"}
 	maps.Copy(h.config, h.system)
 	maps.Copy(h.config, map[string]any{
-		"appLaunchInfo": launch, "appType": 0, "debug": false, "envVersion": "release", "clientVersion": 0x28003758, "convertRpxToVw": true,
+		"appLaunchInfo": launch, "appType": 0, "debug": false, "envVersion": "release", "clientVersion": 0x28003758,
 		"accountInfo":    map[string]any{"appId": h.program.AppID, "nickname": h.program.Name, "icon": h.program.Icon},
 		"appContactInfo": map[string]any{}, "wxAppInfo": map[string]any{}, "env": map[string]any{"USER_DATA_PATH": "wxfile://usr"}, "expt": map[string]any{}, "isFirstPage": true, "preload": false,
 	})

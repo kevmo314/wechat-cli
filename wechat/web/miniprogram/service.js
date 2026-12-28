@@ -1,9 +1,10 @@
 // Runs the program's logic. WeChat gives its library and the program separate
 // JavaScript globals that share one heap; nested frames do the same here.
 "use strict";
-addEventListener("message", ({source, data: {storage}, ports: [port]}) => {
+addEventListener("message", ({source, data: {storage, height}, ports: [port]}) => {
   if (source !== parent || !port) return;
   __bridge.connect(port);
+  __bridge.resize(height);
   const {local, load, send} = __bridge;
   const store = new Map(Object.entries(storage ?? {}));
   const area = a => (a.storageId ?? 0) + ":", keys = a => [...store.keys()].filter(k => k.startsWith(area(a)));
