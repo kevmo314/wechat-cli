@@ -178,6 +178,9 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 	if err != nil {
 		return err
 	}
+	if command == "contacts" && len(args) > 0 {
+		return contactsCommand(ctx, s, args)
+	}
 	switch command {
 	case "login":
 		return nativeLogin(ctx, store, s, args)
