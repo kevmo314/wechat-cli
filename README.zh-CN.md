@@ -38,8 +38,6 @@ wechat --profile tablet history --limit 20
 
 如果没有保存登录信息，可运行 `wechat import --self wxid_your_id /path/to/db_storage`，然后用 `wechat history` 查看。
 
-导入器以只读方式打开 SQLite 文件，将消息和联系人名称写入本地存档，跳过重复记录。也可直接传入单个 `message_0.db` 文件，但部分会话需要联系人库或会话库才能识别。不会导入媒体文件或未读计数。
-
 ## 小程序支持
 
 <img src="docs/images/miniprogram.png" width="330" alt="通过 wechat miniprogram run 在浏览器中运行的咖啡店菜单">
