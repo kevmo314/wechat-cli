@@ -230,12 +230,17 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 				return err
 			}
 			defer lock.Close()
+			// A failure here must not stop the credentials being removed.
+			deviceErr := s.keepDevices()
 			for _, name := range []string{"state.json", "login.json"} {
 				if err = os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return err
 				}
 			}
 			fmt.Println("Native local credentials removed; retained archive. The phone's desktop authorization was not revoked.")
+			if deviceErr != nil {
+				return fmt.Errorf("logged out, but the device ID was not kept: %w", deviceErr)
+			}
 			return nil
 		}
 		state, err := s.state()
@@ -301,6 +306,7 @@ type nativeLoginOptions struct {
 	url             bool
 	timeout         time.Duration
 	resume          bool
+	newDevice       bool
 	profile         string
 	profileExplicit bool
 }
@@ -312,9 +318,13 @@ func parseNativeLoginOptions(args []string) (nativeLoginOptions, error) {
 	f.BoolVar(&opts.url, "url", false, "print the login URL to standard output instead of drawing a QR code")
 	f.DurationVar(&opts.timeout, "timeout", 8*time.Minute, "overall login timeout")
 	f.BoolVar(&opts.resume, "resume", false, "resume the saved QR/approval attempt")
+	f.BoolVar(&opts.newDevice, "new-device", false, "log in as a new device instead of the one used before")
 	f.StringVar(&opts.profile, "profile", wechat.DesktopProfile, "phone, tablet, or desktop (use a separate --config-dir)")
 	if err := parse(f, args); err != nil {
 		return opts, err
+	}
+	if opts.resume && opts.newDevice {
+		return opts, errors.New("use only one of --resume and --new-device")
 	}
 	profile, err := wechat.NormalizeProfile(opts.profile)
 	if err != nil {
@@ -378,14 +388,23 @@ func nativeLogin(ctx context.Context, store Store, s nativeStore, args []string)
 			return errors.New("saved QR expired; run login without --resume")
 		}
 	}
+	var device []byte
+	if attempt == nil {
+		if device, err = s.loginDevice(opts.profile, opts.newDevice); err != nil {
+			return err
+		}
+	}
 	connection, err := wechat.Connect(ctx, host)
 	if err != nil {
 		return err
 	}
 	defer connection.Close()
 	if attempt == nil {
-		attempt, err = connection.StartLoginWithProfile(ctx, host, opts.profile)
+		attempt, err = connection.StartLoginWithDevice(ctx, host, opts.profile, device)
 		if err != nil {
+			return err
+		}
+		if err = s.saveDevice(attempt.Profile, attempt.Device); err != nil {
 			return err
 		}
 		if err = s.save("login.json", attempt); err != nil {

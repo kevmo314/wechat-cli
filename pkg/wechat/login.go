@@ -85,28 +85,50 @@ func (s *Session) StartLogin(ctx context.Context, host string) (*LoginAttempt, e
 // StartLoginWithProfile requests a QR code to log in as the named kind of
 // device. The code lasts 15 minutes.
 func (s *Session) StartLoginWithProfile(ctx context.Context, host, name string) (*LoginAttempt, error) {
-	return s.startLogin(ctx, host, name, 232)
+	return s.startLogin(ctx, host, name, nil, 232)
+}
+
+// StartLoginWithDevice is StartLoginWithProfile for a device that logged in
+// before, identified by the Device of its [LoginAttempt] or [Account]. A nil
+// device creates a new one.
+func (s *Session) StartLoginWithDevice(ctx context.Context, host, name string, device []byte) (*LoginAttempt, error) {
+	return s.startLogin(ctx, host, name, device, 232)
 }
 
 // StartShortLoginProbe exercises the authenticated HTTP-carried MMTLS path.
 func (s *Session) StartShortLoginProbe(ctx context.Context, host, name string) (*LoginAttempt, error) {
-	return s.startLogin(ctx, host, name, 0)
+	return s.startLogin(ctx, host, name, nil, 0)
 }
 
-func (s *Session) startLogin(ctx context.Context, host, name string, command uint32) (*LoginAttempt, error) {
-	p, err := profileFor(name)
-	if err != nil {
-		return nil, err
+// DeviceIDSize is the length of a device ID in bytes.
+const DeviceIDSize = 16
+
+func (p protocolProfile) loginDevice(device []byte) ([]byte, error) {
+	if device != nil {
+		if len(device) != DeviceIDSize {
+			return nil, errors.New("invalid device ID")
+		}
+		return device, nil
 	}
-	device, err := randomBytes(16)
+	device, err := randomBytes(DeviceIDSize)
 	if err != nil {
 		return nil, err
 	}
 	if p.name == DesktopProfile {
-		device = []byte("l" + hex.EncodeToString(device))
-		device = device[:16]
-	} else {
-		device[0] = 0x49
+		return []byte("l" + hex.EncodeToString(device))[:DeviceIDSize], nil
+	}
+	device[0] = 0x49
+	return device, nil
+}
+
+func (s *Session) startLogin(ctx context.Context, host, name string, device []byte, command uint32) (*LoginAttempt, error) {
+	p, err := profileFor(name)
+	if err != nil {
+		return nil, err
+	}
+	device, err = p.loginDevice(device)
+	if err != nil {
+		return nil, err
 	}
 	key, err := randomBytes(16)
 	if err != nil {
