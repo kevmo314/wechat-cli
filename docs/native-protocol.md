@@ -211,7 +211,7 @@ Live validation: authenticated self-contact lookup and an empty oplog request su
 
 ## Device identity
 
-Each QR login sends a 16-byte device ID in field 3 of the base request. The CLI stores one per profile in `native/device.json`, apart from the credentials, so logging out, an expired session, or an expired QR code does not change it. IDs from earlier versions are taken from the saved login or pending attempt. QR and encryption keys are still created for each login. `wechat login --new-device` replaces the ID.
+Each QR login sends a 16-byte device ID in field 3 of the base request. The CLI stores one per profile in `device-PROFILE.json` at the top of the configuration directory, apart from the credentials, so logging out, an expired session, or an expired QR code does not change it. IDs from earlier versions are taken from the saved login or pending attempt. QR and encryption keys are still created for each login. `wechat login --new-device` replaces the ID.
 
 WeChat may use other signals to recognize a device, so it can still ask for approval or report a new login.
 

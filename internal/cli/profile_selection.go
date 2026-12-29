@@ -44,10 +44,6 @@ func profileStore(base Store, configRoot, requested string, explicitDir bool) (S
 			return child, nil
 		}
 		if state.Account == nil {
-			// After logout, return to where this profile was used.
-			if hasDevice(child, profile) && !hasDevice(base, profile) {
-				return child, nil
-			}
 			return base, nil
 		}
 		return child, nil
@@ -83,16 +79,7 @@ func profileStore(base Store, configRoot, requested string, explicitDir bool) (S
 	if len(matches) == 1 {
 		return matches[0], nil
 	}
-	// After logout, return to where this profile was used.
-	for _, candidate := range candidates {
-		if hasDevice(candidate, profile) {
-			return candidate, nil
-		}
-	}
 	return target, nil
-}
-func hasDevice(store Store, profile string) bool {
-	return (nativeStore{filepath.Join(store.Dir, "native")}).hasDevice(profile)
 }
 func loginProfileArgument(args []string) (string, bool, error) {
 	opts, err := parseNativeLoginOptions(args)

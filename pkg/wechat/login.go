@@ -100,22 +100,19 @@ func (s *Session) StartShortLoginProbe(ctx context.Context, host, name string) (
 	return s.startLogin(ctx, host, name, nil, 0)
 }
 
-// DeviceIDSize is the length of a device ID in bytes.
-const DeviceIDSize = 16
-
 func (p protocolProfile) loginDevice(device []byte) ([]byte, error) {
 	if device != nil {
-		if len(device) != DeviceIDSize {
+		if len(device) != 16 {
 			return nil, errors.New("invalid device ID")
 		}
 		return device, nil
 	}
-	device, err := randomBytes(DeviceIDSize)
+	device, err := randomBytes(16)
 	if err != nil {
 		return nil, err
 	}
 	if p.name == DesktopProfile {
-		return []byte("l" + hex.EncodeToString(device))[:DeviceIDSize], nil
+		return []byte("l" + hex.EncodeToString(device))[:16], nil
 	}
 	device[0] = 0x49
 	return device, nil

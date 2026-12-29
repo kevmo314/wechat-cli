@@ -231,7 +231,7 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 			}
 			defer lock.Close()
 			// A failure here must not stop the credentials being removed.
-			deviceErr := s.keepDevices()
+			deviceErr := keepDevices(store)
 			for _, name := range []string{"state.json", "login.json"} {
 				if err = os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return err
@@ -389,9 +389,9 @@ func nativeLogin(ctx context.Context, store Store, s nativeStore, args []string)
 		}
 	}
 	var device []byte
-	if attempt == nil {
-		if device, err = s.loginDevice(opts.profile, opts.newDevice); err != nil {
-			return err
+	if attempt == nil && !opts.newDevice {
+		if device, err = savedDevice(store, opts.profile); err != nil {
+			return fmt.Errorf("%w; use login --new-device to replace it", err)
 		}
 	}
 	connection, err := wechat.Connect(ctx, host)
@@ -404,7 +404,7 @@ func nativeLogin(ctx context.Context, store Store, s nativeStore, args []string)
 		if err != nil {
 			return err
 		}
-		if err = s.saveDevice(attempt.Profile, attempt.Device); err != nil {
+		if err = deviceStore(store).save(deviceFile(opts.profile), attempt.Device); err != nil {
 			return err
 		}
 		if err = s.save("login.json", attempt); err != nil {

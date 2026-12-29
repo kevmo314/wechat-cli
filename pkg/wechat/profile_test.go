@@ -52,7 +52,7 @@ func TestLoginDevice(t *testing.T) {
 			t.Fatal(err)
 		}
 		device, err := p.loginDevice(nil)
-		if err != nil || len(device) != DeviceIDSize || device[0] != first {
+		if err != nil || len(device) != 16 || device[0] != first {
 			t.Fatalf("%s: %x %v", name, device, err)
 		}
 		if again, err := p.loginDevice(device); err != nil || string(again) != string(device) {

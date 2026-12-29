@@ -2,79 +2,62 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/kevmo314/wechat-cli/pkg/wechat"
 )
 
-// deviceFile holds the device ID of each profile. It is separate from the
-// login so that logging in again does not look like a new device.
-const deviceFile = "device.json"
-
-func (s nativeStore) devices() (map[string][]byte, error) {
-	devices := map[string][]byte{}
-	if err := s.load(deviceFile, &devices); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+// deviceStore is the top of the configuration directory. A profile can be
+// saved there or under profiles, and logging out can change which is used.
+func deviceStore(store Store) nativeStore {
+	parent := filepath.Dir(store.Dir)
+	switch filepath.Base(store.Dir) {
+	case "phone", "tablet", "desktop":
+		if filepath.Base(parent) == "profiles" {
+			return nativeStore{filepath.Dir(parent)}
+		}
 	}
-	if devices == nil {
-		devices = map[string][]byte{}
+	return nativeStore{store.Dir}
+}
+
+func deviceFile(profile string) string { return "device-" + profile + ".json" }
+
+// savedDevice returns the ID a profile last logged in with, or nil.
+func savedDevice(store Store, profile string) (device []byte, err error) {
+	err = deviceStore(store).load(deviceFile(profile), &device)
+	if err == nil && len(device) != 16 {
+		err = errors.New("invalid saved device ID")
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return device, err
 	}
 	// Older versions kept the ID only in the login or the pending attempt.
+	s := nativeStore{filepath.Join(store.Dir, "native")}
 	var state nativeState
 	if s.load("state.json", &state) == nil && state.Account != nil {
-		addDevice(devices, state.Account.Profile, state.Account.Device)
+		if name, _ := wechat.NormalizeProfile(state.Account.Profile); name == profile {
+			return state.Account.Device, nil
+		}
 	}
 	var attempt wechat.LoginAttempt
 	if s.load("login.json", &attempt) == nil {
-		addDevice(devices, attempt.Profile, attempt.Device)
+		if name, _ := wechat.NormalizeProfile(attempt.Profile); name == profile {
+			return attempt.Device, nil
+		}
 	}
-	return devices, nil
+	return nil, nil
 }
 
-func addDevice(devices map[string][]byte, profile string, device []byte) {
-	profile, err := wechat.NormalizeProfile(profile)
-	if err == nil && len(device) == wechat.DeviceIDSize && devices[profile] == nil {
-		devices[profile] = device
+// keepDevices saves the IDs held only by files that logout removes.
+func keepDevices(store Store) error {
+	var errs []error
+	for _, profile := range []string{wechat.DesktopProfile, wechat.AndroidTabletProfile, wechat.PhoneProfile} {
+		device, err := savedDevice(store, profile)
+		if err == nil && device != nil {
+			err = deviceStore(store).save(deviceFile(profile), device)
+		}
+		errs = append(errs, err)
 	}
-}
-
-// loginDevice returns the ID to log in with, or nil to create one.
-func (s nativeStore) loginDevice(profile string, reset bool) ([]byte, error) {
-	if reset {
-		return nil, nil
-	}
-	devices, err := s.devices()
-	if err != nil {
-		return nil, fmt.Errorf("%w; use login --new-device to replace it", err)
-	}
-	return devices[profile], nil
-}
-
-func (s nativeStore) saveDevice(profile string, device []byte) error {
-	profile, err := wechat.NormalizeProfile(profile)
-	if err != nil {
-		return err
-	}
-	devices, err := s.devices()
-	if err != nil {
-		// Only login --new-device gets here with an unreadable file.
-		devices = map[string][]byte{}
-	}
-	devices[profile] = device
-	return s.save(deviceFile, devices)
-}
-
-// keepDevices saves the IDs held by files that logout removes.
-func (s nativeStore) keepDevices() error {
-	devices, err := s.devices()
-	if err != nil || len(devices) == 0 {
-		return err
-	}
-	return s.save(deviceFile, devices)
-}
-
-func (s nativeStore) hasDevice(profile string) bool {
-	devices, err := s.devices()
-	return err == nil && devices[profile] != nil
+	return errors.Join(errs...)
 }
