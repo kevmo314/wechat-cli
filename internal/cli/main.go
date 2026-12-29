@@ -39,6 +39,7 @@ Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|table
   daemon   [--interval 1m]               Poll in the foreground, as the service does
   send     --to USER [--text TEXT | --stdin | --file PATH]
   contacts                               List users seen by read
+  contacts search|find|add|requests|accept  Find and add contacts
   history  [--limit N]                    Browse the native local archive
   status                                 Show the account and whether its login works
   logout                                 Remove local credentials and cursor

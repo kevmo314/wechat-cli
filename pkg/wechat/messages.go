@@ -72,6 +72,10 @@ func (s *Session) exchange(ctx context.Context, a *Account, command uint32, cgi 
 	if command == 0 {
 		path := ""
 		switch cgi {
+		case 106:
+			path = "/cgi-bin/micromsg-bin/searchcontact"
+		case 137:
+			path = "/cgi-bin/micromsg-bin/verifyuser"
 		case 182:
 			path = "/cgi-bin/micromsg-bin/getcontact"
 		case 681:

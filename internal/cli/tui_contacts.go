@@ -64,8 +64,7 @@ func (m chatModel) contactPeers() []string {
 		if (m.contactUI.Filter == 1 && group) || (m.contactUI.Filter == 2 && !group) || (m.contactUI.Filter == 3 && !c.Pinned()) {
 			continue
 		}
-		text := strings.Join([]string{peer, c.Nickname, c.Remark, c.Alias, m.name(peer)}, " ")
-		if query != "" && !strings.Contains(strings.ToLower(text), query) {
+		if !contactMatches(peer, c, m.name(peer), query) {
 			continue
 		}
 		peers = append(peers, peer)

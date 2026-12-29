@@ -209,6 +209,18 @@ Wire references: [GetContact schema](https://github.com/nsky99/wechatclient/blob
 
 Live validation: authenticated self-contact lookup and an empty oplog request succeeded. The empty request submitted no contact changes. Actual remark/pin mutations and their propagation to another device remain unverified; unit tests cover targeted field selection, per-operation rejection, Unicode/empty remarks, and UI save/failure behavior.
 
+## Finding and adding contacts
+
+`/cgi-bin/micromsg-bin/searchcontact` (CGI 106) looks up one exact WeChat ID or phone number. Its first result is at the top level of the response, and others are in repeated field 26, whose fields are numbered differently. Someone who is not a contact is identified by a temporary username and an antispam ticket. Internal `wxid_` IDs cannot be looked up.
+
+`/cgi-bin/micromsg-bin/verifyuser` (CGI 137) sends a contact request (operation 2, with the ticket from the lookup in field 3 of the user) or accepts one (operation 3, with the ticket from the request in field 2). An incoming request is a message of type 37 whose XML attributes hold the sender, note, scene, temporary username, and ticket.
+
+The client handles one person per command and does not repeat a refused or failed request. Other implementations attach generated device-fingerprint data (`ExtSpamInfo`) to both operations. This client omits it and reports WeChat's refusal, if any.
+
+Wire references: [SearchContact schema](https://github.com/nsky99/wechatclient/blob/main/pkg/wechat_sdk/mmpb/pb/SearchContact.proto), [VerifyUser schema](https://github.com/nsky99/wechatclient/blob/main/pkg/wechat_sdk/mmpb/pb/VerifyUser.proto), and the [Ipad860 contact operations](https://github.com/o14547/Ipad860/tree/main/models/Friend).
+
+Live validation: WeChat answered a lookup with its "not found" status, and an archived incoming request was decoded. A successful lookup, sending a request, and accepting one remain unverified.
+
 ## Incoming read-state controls
 
 Type-51 own-account messages carry cross-device controls as XML. The TUI recognizes the read component of opcodes 1, 2, and 5 only when the sender is the signed-in account, the target matches the XML username, and `lastMessage` metadata is valid. Metadata numbers may be JSON strings or integer literals; server IDs are decoded without floating-point conversion. The boundary uses the outer AddMsg timestamp, with MsgSeq distinguishing later messages in the same second. Entry/exit controls' other session behavior remains untouched.

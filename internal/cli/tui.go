@@ -304,7 +304,7 @@ func messagePreview(v wechat.Message) string {
 		}
 		return "[" + kind + "]"
 	case 37:
-		return "Contact request"
+		return contactRequestText(v)
 	case 10002:
 		if text := xmlText(v.Text, "replacemsg"); text != "" {
 			return text
