@@ -43,6 +43,11 @@ func (s nativeStore) chatSnapshot(owner string) (chatSnapshot, error) {
 				result.Messages = append(result.Messages, m)
 			}
 		}
+		for _, c := range record.ImportedContacts {
+			if _, exists := result.Contacts[c.Username]; !exists {
+				result.Contacts[c.Username] = c
+			}
+		}
 		mergeContacts(result.Contacts, record.Batch.Commands)
 	}
 	wechat.ProjectMessages(result.Messages)

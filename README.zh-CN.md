@@ -25,6 +25,21 @@ wechat --profile tablet
 
 运行 `wechat --help` 查看其他命令。
 
+## 导入你的数据
+
+微信桌面版会加密本地数据库，本项目无法协助解密。腾讯曾针对解密工具提交 DMCA 下架通知，例如 [wechat-decrypt](https://github.com/github/dmca/blob/master/2026/07/2026-07-13-wechat-3.md) 和 [wechat-cli](https://github.com/github/dmca/blob/master/2026/07/2026-07-27-wechat-4.md)。
+
+如果你已有微信桌面版 4.x 的已解密数据副本，请使用与登录时相同的配置导入：
+
+```sh
+wechat --profile tablet import /path/to/db_storage
+wechat --profile tablet history --limit 20
+```
+
+如果没有保存登录信息，可运行 `wechat import --self wxid_your_id /path/to/db_storage`，然后用 `wechat history` 查看。
+
+导入器以只读方式打开 SQLite 文件，将消息和联系人名称写入本地存档，跳过重复记录。也可直接传入单个 `message_0.db` 文件，但部分会话需要联系人库或会话库才能识别。不会导入媒体文件或未读计数。
+
 ## 小程序支持
 
 <img src="docs/images/miniprogram.png" width="330" alt="通过 wechat miniprogram run 在浏览器中运行的咖啡店菜单">
