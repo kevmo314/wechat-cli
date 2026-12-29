@@ -209,8 +209,6 @@ async function invoke(port, m, view) {
   if (m.id) port.postMessage({kind: "callback", id: m.id, result});
 }
 
-// Programs name their own addresses, so this is a best effort.
-const buys = a => !/^(GET|HEAD|OPTIONS)$/i.test(a.method || "GET") && /order|pay|trade|checkout|purchase/i.test(String(a.url).split("?")[0].replace(/^\w+:\/\/[^/]*/, ""));
 async function upload(a) {
   const file = chosen.get(a.filePath);
   if (!file) throw Error("file not found");
@@ -235,7 +233,6 @@ async function task(m) {
       return;
     }
     if (m.type !== "Request") throw Error("not supported");
-    if (buys(a) && (await ask({title: "Send this to " + app.name + "?", text: "This may place or change a real order.\n\n" + a.method.toUpperCase() + " " + String(a.url).split("?")[0], buttons: ["Cancel", "Send"]})).index !== 1) throw Error("canceled by user");
     const r = await api("request", {url: a.url, method: a.method, header: a.header, text: typeof a.data === "string" ? a.data : "", bytes: a.__nativeBuffers__?.find(b => b.key === "data")?.base64, timeout: a.timeout});
     log(`${r.statusCode} ${a.method || "GET"} ${a.url.split("?")[0]}`);
     const out = {state: "success", statusCode: r.statusCode, header: r.header, cookies: r.cookies || []};
