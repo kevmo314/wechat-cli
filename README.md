@@ -25,6 +25,19 @@ wechat --profile tablet
 
 Run `wechat --help` for the other commands.
 
+## Importing your data
+
+WeChat encrypts its desktop databases. This project can't help decrypt them. Tencent has filed DMCA takedown notices against decryption tools, including [wechat-decrypt](https://github.com/github/dmca/blob/master/2026/07/2026-07-13-wechat-3.md) and [wechat-cli](https://github.com/github/dmca/blob/master/2026/07/2026-07-27-wechat-4.md).
+
+If you already have a decrypted copy of your WeChat 4.x desktop data, import it into the matching native profile:
+
+```sh
+wechat --profile tablet import /path/to/db_storage
+wechat --profile tablet history --limit 20
+```
+
+Use the same profile you used to log in. Without a saved login, run `wechat import --self wxid_your_id /path/to/db_storage` and browse with `wechat history`.
+
 ## Mini program support
 
 <img src="docs/images/miniprogram.png" width="330" alt="A coffee shop's menu running in the browser through wechat miniprogram run">

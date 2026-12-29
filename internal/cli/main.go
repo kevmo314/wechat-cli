@@ -40,6 +40,7 @@ Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|table
   send     --to USER [--text TEXT | --stdin | --file PATH]
   contacts                               List users seen by read
   contacts search|find|add|requests|accept  Find and add contacts
+  import   [--self WXID] PATH             Import readable WeChat 4.x desktop history
   history  [--limit N]                    Browse the native local archive
   status                                 Show the account and whether its login works
   logout                                 Remove local credentials and cursor
@@ -48,7 +49,7 @@ Usage: wechat [--config-dir DIR] [--backend native|ilink] [--profile phone|table
 Global options must precede the command. Use COMMAND --help for options.
 The default native backend uses desktop QR login and native sync (experimental).
 Use --backend ilink for the original ClawBot API and existing bot credentials.
-Native history contains messages synchronized by this client, not all past chats.
+Native history contains synchronized and imported messages.
 `
 
 // Run runs one command. The version is only shown by "wechat version".

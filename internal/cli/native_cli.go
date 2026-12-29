@@ -29,9 +29,10 @@ type nativeState struct {
 	Cursor  []byte          `json:"cursor,omitempty"`
 }
 type nativeJournal struct {
-	Owner    string           `json:"owner"`
-	Batch    wechat.SyncBatch `json:"batch"`
-	Messages []wechat.Message `json:"messages"`
+	ImportedContacts []wechat.Contact `json:"imported_contacts,omitempty"`
+	Owner            string           `json:"owner"`
+	Batch            wechat.SyncBatch `json:"batch"`
+	Messages         []wechat.Message `json:"messages"`
 }
 
 // Recover ordering metadata from raw sync commands saved by older versions.
@@ -182,6 +183,8 @@ func nativeCommand(ctx context.Context, store Store, command string, args []stri
 		return contactsCommand(ctx, s, args)
 	}
 	switch command {
+	case "import":
+		return importDesktop(ctx, s, args)
 	case "login":
 		return nativeLogin(ctx, store, s, args)
 	case "translate":
