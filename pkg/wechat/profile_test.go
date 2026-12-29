@@ -44,3 +44,22 @@ func TestUnknownAccountProfileRejected(t *testing.T) {
 		t.Fatal("accepted unsupported saved profile")
 	}
 }
+
+func TestLoginDevice(t *testing.T) {
+	for name, first := range map[string]byte{DesktopProfile: 'l', AndroidTabletProfile: 0x49, PhoneProfile: 0x49} {
+		p, err := profileFor(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		device, err := p.loginDevice(nil)
+		if err != nil || len(device) != 16 || device[0] != first {
+			t.Fatalf("%s: %x %v", name, device, err)
+		}
+		if again, err := p.loginDevice(device); err != nil || string(again) != string(device) {
+			t.Errorf("%s changed: %x %v", name, again, err)
+		}
+		if _, err = p.loginDevice(device[1:]); err == nil {
+			t.Errorf("%s accepted a short device", name)
+		}
+	}
+}

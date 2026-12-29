@@ -209,6 +209,12 @@ Wire references: [GetContact schema](https://github.com/nsky99/wechatclient/blob
 
 Live validation: authenticated self-contact lookup and an empty oplog request succeeded. The empty request submitted no contact changes. Actual remark/pin mutations and their propagation to another device remain unverified; unit tests cover targeted field selection, per-operation rejection, Unicode/empty remarks, and UI save/failure behavior.
 
+## Device identity
+
+Each QR login sends a 16-byte device ID in field 3 of the base request. The CLI stores one per profile in `device-PROFILE.json` at the top of the configuration directory, apart from the credentials, so logging out, an expired session, or an expired QR code does not change it. IDs from earlier versions are taken from the saved login or pending attempt. QR and encryption keys are still created for each login. `wechat login --new-device` replaces the ID.
+
+WeChat may use other signals to recognize a device, so it can still ask for approval or report a new login.
+
 ## Finding and adding contacts
 
 `/cgi-bin/micromsg-bin/searchcontact` (CGI 106) looks up one exact WeChat ID or phone number. Its first result is at the top level of the response, and others are in repeated field 26, whose fields are numbered differently. Someone who is not a contact is identified by a temporary username and an antispam ticket. Internal `wxid_` IDs cannot be looked up.
